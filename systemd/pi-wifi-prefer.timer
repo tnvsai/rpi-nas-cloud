@@ -1,0 +1,10 @@
+[Unit]
+Description=Check every 2 minutes for preferred Wi-Fi/hotspot
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=2min
+Unit=pi-wifi-prefer.service
+
+[Install]
+WantedBy=timers.target

@@ -11,6 +11,7 @@ source "$ENV_FILE"
 
 MP="${MOUNT_POINT:-/mnt/sai_personal}"
 FB_PORT="${FILEBROWSER_PORT:-8080}"
+NAS_ON="${NAS_ENABLED:-true}"
 PROBLEMS=()
 
 # Check enabled/installed services
@@ -20,8 +21,10 @@ for svc in smbd nmbd apache2 mariadb redis-server filebrowser; do
     fi
 done
 
-# Drive mount
-mountpoint -q "$MP" || PROBLEMS+=("Drive <b>${MP}</b> is NOT mounted")
+# Drive mount (only when NAS mode is enabled)
+if [ "$NAS_ON" = "true" ]; then
+    mountpoint -q "$MP" || PROBLEMS+=("Drive <b>${MP}</b> is NOT mounted")
+fi
 
 # Nextcloud HTTP check (only if apache2 is installed)
 if systemctl list-unit-files "apache2.service" --no-legend 2>/dev/null | grep -q "^apache2.service"; then
@@ -36,7 +39,9 @@ if systemctl list-unit-files "filebrowser.service" --no-legend 2>/dev/null | gre
 fi
 
 # Disk usage thresholds (>= 90%)
-for path in / "$MP"; do
+DISK_PATHS=("/")
+[ "$NAS_ON" = "true" ] && DISK_PATHS+=("$MP")
+for path in "${DISK_PATHS[@]}"; do
     if mountpoint -q "$path" || [ "$path" = "/" ]; then
         USE=$(df --output=pcent "$path" 2>/dev/null | tail -1 | tr -dc '0-9')
         if [ -n "$USE" ] && [ "$USE" -ge 90 ]; then

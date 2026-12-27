@@ -1,0 +1,7 @@
+[Unit]
+Description=Switch to preferred Wi-Fi/hotspot when available
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pi_wifi_prefer.sh

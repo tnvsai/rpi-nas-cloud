@@ -69,14 +69,25 @@ sudo ./setup.sh
 
 > Never commit `.env` to Git! It is already excluded in `.gitignore`.
 
-### Useful Flags
+### Setup Modes (Run with No Flags for Interactive Menu)
+
+Just run `sudo ./setup.sh` and choose one of 3 clear modes — zero duplication, one repo for every Pi:
+
+1. **Full NAS + Cloud** — Base + Wi-Fi tuning + Tailscale + Telegram + Drive + Samba + FileBrowser + Nextcloud
+2. **Lightweight NAS** — same, without Nextcloud (`--skip-nextcloud`)
+3. **Base Pi Only** — Base + Wi-Fi tuning + Tailscale + Telegram boot/health/2-way bot, **no HDD/NAS** (`--base-only`)
+
+### Useful Flags (for Scripting)
 
 ```bash
-# Full stack + optional offline Wi-Fi hotspot & boot failover
-sudo ./setup.sh --with-hotspot
+# Base Pi only (Tailscale, Wi-Fi priority/power-save, Telegram bot — no NAS)
+sudo ./setup.sh --base-only
 
-# Lightweight stack (Drive + Samba + FileBrowser + Tailscale + Telegram, no Nextcloud)
+# Lightweight NAS (Drive + Samba + FileBrowser + Tailscale + Telegram, no Nextcloud)
 sudo ./setup.sh --skip-nextcloud
+
+# Add optional offline Wi-Fi hotspot & boot failover
+sudo ./setup.sh --with-hotspot
 
 # Format a BRAND-NEW/EMPTY drive as ext4 (DESTRUCTIVE — asks you to type YES)
 sudo ./setup.sh --format-drive
@@ -84,6 +95,20 @@ sudo ./setup.sh --format-drive
 # Unattended install (all required fields must be set in .env)
 sudo ./setup.sh --non-interactive
 ```
+
+### Preferred Wi-Fi / Personal Hotspot Priority
+
+Set these in `.env` to make your Pi prefer your personal hotspot (or any primary Wi-Fi):
+
+```env
+PRIMARY_WIFI_SSID="sai"
+PRIMARY_WIFI_PASSWORD=""       # Only needed if not already saved
+PRIMARY_WIFI_PRIORITY="20"     # Higher than fallback networks
+DISABLE_WIFI_POWERSAVE="true"
+WIFI_AUTO_SWITCH="false"       # Set "true" to switch every 2 min if in range
+```
+
+> Note: When `WIFI_AUTO_SWITCH="true"`, the timer never disconnects wired Ethernet and won’t fight manual offline `SaiDrive` hotspot mode.
 
 ---
 
@@ -117,10 +142,11 @@ rpi-nas-cloud/
 │   ├── 07-telegram.sh           # /etc/pi-telegram.env, boot report, health timer & 2-way bot
 │   └── 08-hotspot.sh            # Optional offline AP profile & auto-failover service
 ├── scripts/
-│   ├── pi_status_boot.sh        # Boot notification with clickable links
-│   ├── pi_health_check.sh       # Hourly alert-only monitor
-│   ├── pi_telegram_bot.py       # 2-way Telegram control bot
-│   └── pi_auto_hotspot.sh       # Auto-starts AP if no Wi-Fi/Ethernet connects on boot
+│   ├── pi_status_boot.sh        # Boot notification with clickable links (base-only aware)
+│   ├── pi_health_check.sh       # Hourly alert-only monitor (base-only aware)
+│   ├── pi_telegram_bot.py       # 2-way Telegram control bot (base-only aware)
+│   ├── pi_auto_hotspot.sh       # Auto-starts AP if no Wi-Fi/Ethernet connects on boot
+│   └── pi_wifi_prefer.sh        # Optional 2-min preferred Wi-Fi/hotspot auto-switch
 ├── templates/
 │   ├── apache-nextcloud.conf.tpl
 │   ├── mariadb-datadir.cnf.tpl
@@ -133,7 +159,9 @@ rpi-nas-cloud/
     ├── pi-boot-report.service
     ├── pi-health.service
     ├── pi-health.timer
-    └── pi-telegram-bot.service.tpl
+    ├── pi-telegram-bot.service.tpl
+    ├── pi-wifi-prefer.service
+    └── pi-wifi-prefer.timer
 ```
 
 ---

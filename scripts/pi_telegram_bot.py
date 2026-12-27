@@ -29,6 +29,7 @@ def load_env(path):
 CFG = load_env(ENV_FILE)
 BOT_TOKEN = CFG.get("BOT_TOKEN", "")
 AUTHORIZED_CHAT_ID = int(CFG.get("CHAT_ID", "0"))
+NAS_ENABLED = CFG.get("NAS_ENABLED", "true").lower() == "true"
 MOUNT_POINT = CFG.get("MOUNT_POINT", "/mnt/sai_personal")
 FILEBROWSER_PORT = CFG.get("FILEBROWSER_PORT", "8080")
 SAMBA_SHARE_NAME = CFG.get("SAMBA_SHARE_NAME", "Sai Personal")
@@ -97,48 +98,42 @@ def get_system_status():
     load = html.escape(run_cmd("cat /proc/loadavg | awk '{print $1 \", \" $2 \", \" $3}'"))
     mem = html.escape(run_cmd("free -h | awk 'NR==2 {print $3 \" / \" $2}'"))
     root_disk = html.escape(run_cmd("df -h / | awk 'NR==2 {print $5 \" (Used: \" $3 \" of \" $2 \")\"}'"))
-    drive_mounted = "✅ Mounted" if os.path.ismount(MOUNT_POINT) else "❌ Not Mounted"
-    drive_disk = html.escape(run_cmd(f"df -h '{MOUNT_POINT}' 2>/dev/null | awk 'NR==2 {{print $5 \" (Used: \" $3 \" of \" $2 \")\"}}'"))
     uptime = html.escape(run_cmd("uptime -p"))
-
-    fb_code = run_cmd(f"curl -s -m 5 -o /dev/null -w '%{{http_code}}' http://localhost:{FILEBROWSER_PORT}/ 2>/dev/null")
-    nc_code = run_cmd("curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost/ 2>/dev/null")
 
     def svc_badge(name):
         st = run_cmd(f"systemctl is-active {name} 2>/dev/null")
         return "🟢 Active" if st == "active" else f"🔴 {html.escape(st or 'unknown')}"
 
-    fb_badge = "🟢 Running" if fb_code in ("200", "302") else f"🔴 Down (HTTP {html.escape(fb_code)})"
-    nc_badge = "🟢 Running" if nc_code in ("200", "302") else f"🔴 Down (HTTP {html.escape(nc_code)})"
+    links_block = ""
+    nas_block = ""
+    if NAS_ENABLED:
+        drive_mounted = "✅ Mounted" if os.path.ismount(MOUNT_POINT) else "❌ Not Mounted"
+        drive_disk = html.escape(run_cmd(f"df -h '{MOUNT_POINT}' 2>/dev/null | awk 'NR==2 {{print $5 \" (Used: \" $3 \" of \" $2 \")\"}}'"))
+        fb_code = run_cmd(f"curl -s -m 5 -o /dev/null -w '%{{http_code}}' http://localhost:{FILEBROWSER_PORT}/ 2>/dev/null")
+        nc_installed = bool(run_cmd("systemctl list-unit-files apache2.service --no-legend 2>/dev/null | grep '^apache2.service'"))
+        nc_code = run_cmd("curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost/ 2>/dev/null") if nc_installed else ""
 
-    links = []
-    if local_ip != "Unavailable":
-        links.append(f"• Local FileBrowser: http://{local_ip}:{FILEBROWSER_PORT}")
-        links.append(f"• Local Nextcloud: http://{local_ip}/")
-    if tailscale_ok:
-        links.append(f"• Tailscale FileBrowser: http://{tailscale_ip}:{FILEBROWSER_PORT}")
-        links.append(f"• Tailscale Nextcloud: http://{tailscale_ip}/")
-        links.append(f"• Windows SMB: <code>\\\\{tailscale_ip}\\{html.escape(SAMBA_SHARE_NAME)}</code>")
+        fb_badge = "🟢 Running" if fb_code in ("200", "302") else f"🔴 Down (HTTP {html.escape(fb_code)})"
+        nc_badge = (
+            ("🟢 Running" if nc_code in ("200", "302") else f"🔴 Down (HTTP {html.escape(nc_code)})")
+            if nc_installed
+            else "⚪ Not installed"
+        )
 
-    links_block = "\n".join(links) if links else "• No network links available"
-    ts_display = html.escape(tailscale_ip) if tailscale_ok else "Not connected"
+        links = []
+        if local_ip != "Unavailable":
+            links.append(f"• Local FileBrowser: http://{local_ip}:{FILEBROWSER_PORT}")
+            if nc_installed:
+                links.append(f"• Local Nextcloud: http://{local_ip}/")
+        if tailscale_ok:
+            links.append(f"• Tailscale FileBrowser: http://{tailscale_ip}:{FILEBROWSER_PORT}")
+            if nc_installed:
+                links.append(f"• Tailscale Nextcloud: http://{tailscale_ip}/")
+            links.append(f"• Windows SMB: <code>\\\\{tailscale_ip}\\{html.escape(SAMBA_SHARE_NAME)}</code>")
 
-    return f"""🖥️ <b>{hostname} — Live Status</b>
-
-📌 <b>Network:</b>
-• Wi-Fi: <code>{wifi_ssid}</code>
-• Local IP: <code>{html.escape(local_ip)}</code>
-• Tailscale IP: <code>{ts_display}</code>
-
-🔗 <b>Quick Links:</b>
-{links_block}
-
-📊 <b>System:</b>
-• Temperature: <code>{temp}</code>
-• CPU Load: <code>{load}</code>
-• Memory (RAM): <code>{mem}</code>
-• Root Disk: <code>{root_disk}</code>
-• Uptime: <code>{uptime}</code>
+        links_text = "\n".join(links) if links else "• No network links available"
+        links_block = f"\n\n🔗 <b>Quick Links:</b>\n{links_text}"
+        nas_block = f"""
 
 💾 <b>External Storage:</b>
 • Path: <code>{html.escape(MOUNT_POINT)}</code>
@@ -152,6 +147,24 @@ def get_system_status():
 • MariaDB: {svc_badge('mariadb')}
 • Redis: {svc_badge('redis-server')}
 • Tailscale: {svc_badge('tailscaled')}"""
+    else:
+        nas_block = f"\n\n⚙️ <b>Services:</b>\n• Tailscale: {svc_badge('tailscaled')}"
+
+    ts_display = html.escape(tailscale_ip) if tailscale_ok else "Not connected"
+
+    return f"""🖥️ <b>{hostname} — Live Status</b>
+
+📌 <b>Network:</b>
+• Wi-Fi: <code>{wifi_ssid}</code>
+• Local IP: <code>{html.escape(local_ip)}</code>
+• Tailscale IP: <code>{ts_display}</code>{links_block}
+
+📊 <b>System:</b>
+• Temperature: <code>{temp}</code>
+• CPU Load: <code>{load}</code>
+• Memory (RAM): <code>{mem}</code>
+• Root Disk: <code>{root_disk}</code>
+• Uptime: <code>{uptime}</code>{nas_block}"""
 
 
 def handle_command(text):

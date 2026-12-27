@@ -12,6 +12,7 @@ source "$ENV_FILE"
 MP="${MOUNT_POINT:-/mnt/sai_personal}"
 FB_PORT="${FILEBROWSER_PORT:-8080}"
 SHARE_NAME="${SAMBA_SHARE_NAME:-Sai Personal}"
+NAS_ON="${NAS_ENABLED:-true}"
 
 if [ -z "${BOT_TOKEN:-}" ] || [ -z "${CHAT_ID:-}" ]; then
     echo "BOT_TOKEN or CHAT_ID not set in $ENV_FILE" >&2
@@ -62,45 +63,64 @@ RAM_USAGE=$(free -h | awk 'NR==2 {print $3 " / " $2}')
 CPU_LOAD=$(awk '{print $1 ", " $2 ", " $3}' /proc/loadavg)
 UPTIME=$(uptime -p)
 
-# 4. NAS service statuses
-SAMBA_STATUS=$(systemctl is-active smbd 2>/dev/null || echo "not installed")
+# 4. Build optional NAS status & clickable links
+NAS_SECTION=""
+LINKS_SECTION=""
+if [ "$NAS_ON" = "true" ]; then
+    SAMBA_STATUS=$(systemctl is-active smbd 2>/dev/null || echo "not installed")
 
-NEXTCLOUD_CODE=$(curl -s -m 5 -o /dev/null -w "%{http_code}" http://localhost/ 2>/dev/null || echo "000")
-if [ "$NEXTCLOUD_CODE" = "200" ] || [ "$NEXTCLOUD_CODE" = "302" ]; then
-    NEXTCLOUD_STATUS="✅ Running"
-else
-    NEXTCLOUD_STATUS="❌ Down (HTTP $NEXTCLOUD_CODE)"
-fi
-
-FB_CODE=$(curl -s -m 5 -o /dev/null -w "%{http_code}" "http://localhost:${FB_PORT}/" 2>/dev/null || echo "000")
-if [ "$FB_CODE" = "200" ] || [ "$FB_CODE" = "302" ]; then
-    FB_STATUS="✅ Running"
-else
-    FB_STATUS="❌ Down (HTTP $FB_CODE)"
-fi
-
-if mountpoint -q "$MP"; then
-    DRIVE_MOUNTED="✅ Mounted"
-    DRIVE_USAGE=$(df -h "$MP" 2>/dev/null | awk 'NR==2 {print $5 " (Used: " $3 " of " $2 ")"}')
-else
-    DRIVE_MOUNTED="❌ Not Mounted"
-    DRIVE_USAGE="N/A"
-fi
-
-# 5. Build clickable links (outside <code> tags so Telegram makes them tappable)
-LINKS=""
-if [ -n "$LOCAL_IP" ]; then
-    LINKS+="• Local FileBrowser: http://${LOCAL_IP}:${FB_PORT}
-• Local Nextcloud: http://${LOCAL_IP}/"
-fi
-if [ "$TAILSCALE_IP" != "Not connected" ]; then
-    if [ -n "$LINKS" ]; then
-        LINKS+="
-"
+    NEXTCLOUD_STATUS="not installed"
+    if systemctl list-unit-files apache2.service --no-legend 2>/dev/null | grep -q "^apache2.service"; then
+        NEXTCLOUD_CODE=$(curl -s -m 5 -o /dev/null -w "%{http_code}" http://localhost/ 2>/dev/null || echo "000")
+        if [ "$NEXTCLOUD_CODE" = "200" ] || [ "$NEXTCLOUD_CODE" = "302" ]; then
+            NEXTCLOUD_STATUS="✅ Running"
+        else
+            NEXTCLOUD_STATUS="❌ Down (HTTP $NEXTCLOUD_CODE)"
+        fi
     fi
-    LINKS+="• Tailscale FileBrowser: http://${TAILSCALE_IP}:${FB_PORT}
-• Tailscale Nextcloud: http://${TAILSCALE_IP}/
+
+    FB_CODE=$(curl -s -m 5 -o /dev/null -w "%{http_code}" "http://localhost:${FB_PORT}/" 2>/dev/null || echo "000")
+    if [ "$FB_CODE" = "200" ] || [ "$FB_CODE" = "302" ]; then
+        FB_STATUS="✅ Running"
+    else
+        FB_STATUS="❌ Down (HTTP $FB_CODE)"
+    fi
+
+    if mountpoint -q "$MP"; then
+        DRIVE_MOUNTED="✅ Mounted"
+        DRIVE_USAGE=$(df -h "$MP" 2>/dev/null | awk 'NR==2 {print $5 " (Used: " $3 " of " $2 ")"}')
+    else
+        DRIVE_MOUNTED="❌ Not Mounted"
+        DRIVE_USAGE="N/A"
+    fi
+
+    LINKS=""
+    if [ -n "$LOCAL_IP" ]; then
+        LINKS+="• Local FileBrowser: http://${LOCAL_IP}:${FB_PORT}"
+        [ "$NEXTCLOUD_STATUS" != "not installed" ] && LINKS+="
+• Local Nextcloud: http://${LOCAL_IP}/"
+    fi
+    if [ "$TAILSCALE_IP" != "Not connected" ]; then
+        [ -n "$LINKS" ] && LINKS+="
+"
+        LINKS+="• Tailscale FileBrowser: http://${TAILSCALE_IP}:${FB_PORT}"
+        [ "$NEXTCLOUD_STATUS" != "not installed" ] && LINKS+="
+• Tailscale Nextcloud: http://${TAILSCALE_IP}/"
+        LINKS+="
 • Windows SMB: <code>\\\\${TAILSCALE_IP}\\${SHARE_NAME}</code>"
+    fi
+
+    LINKS_SECTION="
+🔗 <b>Quick Links:</b>
+${LINKS}
+"
+    NAS_SECTION="
+💾 <b>NAS Status:</b>
+• Hard Drive: <code>${DRIVE_MOUNTED}</code>
+• Drive Usage: <code>${DRIVE_USAGE}</code>
+• FileBrowser: <code>${FB_STATUS}</code>
+• Samba: <code>${SAMBA_STATUS}</code>
+• Nextcloud: <code>${NEXTCLOUD_STATUS}</code>"
 fi
 
 MESSAGE="🖥️ <b>System Boot Report: ${HOSTNAME}</b>
@@ -109,23 +129,13 @@ MESSAGE="🖥️ <b>System Boot Report: ${HOSTNAME}</b>
 • Wi-Fi: <code>${WIFI_SSID}</code>
 • Local IP: <code>${LOCAL_IP}</code>
 • Tailscale IP: <code>${TAILSCALE_IP}</code>
-
-🔗 <b>Quick Links:</b>
-${LINKS}
-
+${LINKS_SECTION}
 📊 <b>Status:</b>
 • Temperature: <code>${TEMP}</code>
 • CPU Load: <code>${CPU_LOAD}</code>
 • Memory (RAM): <code>${RAM_USAGE}</code>
 • Disk Usage (/): <code>${DISK_USAGE}</code>
-• Uptime: <code>${UPTIME}</code>
-
-💾 <b>NAS Status:</b>
-• Hard Drive: <code>${DRIVE_MOUNTED}</code>
-• Drive Usage: <code>${DRIVE_USAGE}</code>
-• FileBrowser: <code>${FB_STATUS}</code>
-• Samba: <code>${SAMBA_STATUS}</code>
-• Nextcloud: <code>${NEXTCLOUD_STATUS}</code>"
+• Uptime: <code>${UPTIME}</code>${NAS_SECTION}"
 
 curl -s -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
     -d "chat_id=${CHAT_ID}" \

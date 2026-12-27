@@ -10,16 +10,24 @@ source "${REPO_DIR}/modules/lib.sh"
 
 WITH_HOTSPOT="false"
 SKIP_NEXTCLOUD="false"
+BASE_ONLY="false"
 FORMAT_DRIVE="false"
 NON_INTERACTIVE="false"
+MODE_FLAG_PASSED="false"
 
 usage() {
     cat <<EOF
 Usage: sudo ./setup.sh [options]
 
+Run without mode flags to choose interactively:
+  1) Full NAS + Cloud (Base + Tailscale + Telegram + Drive + Samba + FileBrowser + Nextcloud)
+  2) Lightweight NAS  (Base + Tailscale + Telegram + Drive + Samba + FileBrowser)
+  3) Base Pi Only     (Base + Wi-Fi tuning + Tailscale + Telegram — no NAS/HDD)
+
 Options:
+  --base-only         Install only Base system, Wi-Fi tuning, Tailscale & Telegram
+  --skip-nextcloud    Skip Apache, MariaDB, Redis, and Nextcloud (lightweight NAS)
   --with-hotspot      Configure optional offline Wi-Fi AP (SaiDrive) + auto-failover on boot
-  --skip-nextcloud    Skip Apache, MariaDB, Redis, and Nextcloud (lightweight mode)
   --format-drive      Format DRIVE_DEVICE as ext4 (DESTRUCTIVE — requires typing YES)
   --non-interactive   Fail/skip instead of prompting (all required vars must be in .env)
   -h, --help          Show this help message
@@ -28,8 +36,9 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --base-only)       BASE_ONLY="true"; SKIP_NEXTCLOUD="true"; MODE_FLAG_PASSED="true" ;;
+        --skip-nextcloud)  SKIP_NEXTCLOUD="true"; MODE_FLAG_PASSED="true" ;;
         --with-hotspot)    WITH_HOTSPOT="true" ;;
-        --skip-nextcloud)  SKIP_NEXTCLOUD="true" ;;
         --format-drive)    FORMAT_DRIVE="true" ;;
         --non-interactive) NON_INTERACTIVE="true" ;;
         -h|--help)         usage; exit 0 ;;
@@ -71,8 +80,10 @@ DRIVE_LABEL="${DRIVE_LABEL:-SaiPersonal}"
 MOUNT_POINT="${MOUNT_POINT:-/mnt/sai_personal}"
 DRIVE_DEVICE="${DRIVE_DEVICE:-/dev/sda1}"
 PRIMARY_WIFI_SSID="${PRIMARY_WIFI_SSID:-}"
-PRIMARY_WIFI_PRIORITY="${PRIMARY_WIFI_PRIORITY:-10}"
+PRIMARY_WIFI_PASSWORD="${PRIMARY_WIFI_PASSWORD:-}"
+PRIMARY_WIFI_PRIORITY="${PRIMARY_WIFI_PRIORITY:-20}"
 DISABLE_WIFI_POWERSAVE="${DISABLE_WIFI_POWERSAVE:-true}"
+WIFI_AUTO_SWITCH="${WIFI_AUTO_SWITCH:-false}"
 SAMBA_SHARE_NAME="${SAMBA_SHARE_NAME:-Sai Personal}"
 NEXTCLOUD_DB_NAME="${NEXTCLOUD_DB_NAME:-nextcloud}"
 NEXTCLOUD_DB_USER="${NEXTCLOUD_DB_USER:-nextclouduser}"
@@ -89,6 +100,35 @@ HOTSPOT_PASSWORD="${HOTSPOT_PASSWORD:-change_me_min8}"
 HOTSPOT_IP="${HOTSPOT_IP:-192.168.4.1}"
 HOTSPOT_BOOT_WAIT_SECONDS="${HOTSPOT_BOOT_WAIT_SECONDS:-25}"
 
+# Interactive mode picker when no mode flag was passed
+if [ "$MODE_FLAG_PASSED" = "false" ] && [ "$NON_INTERACTIVE" = "false" ]; then
+    echo ""
+    echo "============================================================"
+    echo "  rpi-nas-cloud — Setup Mode"
+    echo "============================================================"
+    echo "  1) Full NAS + Cloud (Base + Tailscale + Telegram + Drive +"
+    echo "                       Samba + FileBrowser + Nextcloud)"
+    echo "  2) Lightweight NAS  (Base + Tailscale + Telegram + Drive +"
+    echo "                       Samba + FileBrowser — no Nextcloud)"
+    echo "  3) Base Pi Only     (Base + Wi-Fi tuning + Tailscale +"
+    echo "                       Telegram — no NAS / no hard drive)"
+    echo "============================================================"
+    read -r -p "Choose an option [1-3, default 1]: " mode_choice
+    case "${mode_choice:-1}" in
+        1) ;;
+        2) SKIP_NEXTCLOUD="true" ;;
+        3) BASE_ONLY="true"; SKIP_NEXTCLOUD="true" ;;
+        *) log_err "Invalid selection: $mode_choice"; exit 1 ;;
+    esac
+fi
+
+if [ "$BASE_ONLY" = "true" ]; then
+    NAS_ENABLED="false"
+else
+    NAS_ENABLED="true"
+fi
+export NAS_ENABLED
+
 # Offer optional hotspot prompt in interactive mode if flag wasn't passed
 if [ "$WITH_HOTSPOT" = "false" ] && [ "$NON_INTERACTIVE" = "false" ]; then
     read -r -p "Also configure optional offline Wi-Fi hotspot '${HOTSPOT_SSID}'? [y/N]: " ans
@@ -99,17 +139,23 @@ fi
 
 # Run modules in order (sourced so env vars, lib helpers, and updated DRIVE_UUID persist)
 source "${REPO_DIR}/modules/01-base-system.sh"
-source "${REPO_DIR}/modules/02-storage.sh"
-source "${REPO_DIR}/modules/03-samba.sh"
 source "${REPO_DIR}/modules/04-tailscale.sh"
 
-if [ "$SKIP_NEXTCLOUD" = "false" ]; then
-    source "${REPO_DIR}/modules/05-nextcloud.sh"
+if [ "$BASE_ONLY" = "false" ]; then
+    source "${REPO_DIR}/modules/02-storage.sh"
+    source "${REPO_DIR}/modules/03-samba.sh"
+
+    if [ "$SKIP_NEXTCLOUD" = "false" ]; then
+        source "${REPO_DIR}/modules/05-nextcloud.sh"
+    else
+        log_warn "Skipping Nextcloud (--skip-nextcloud)."
+    fi
+
+    source "${REPO_DIR}/modules/06-filebrowser.sh"
 else
-    log_warn "Skipping Nextcloud (--skip-nextcloud)."
+    log_warn "Base Pi Only mode — skipping drive mount, Samba, Nextcloud, and FileBrowser."
 fi
 
-source "${REPO_DIR}/modules/06-filebrowser.sh"
 source "${REPO_DIR}/modules/07-telegram.sh"
 
 if [ "$WITH_HOTSPOT" = "true" ]; then
@@ -124,16 +170,19 @@ TS_IP=$(tailscale ip -4 2>/dev/null || echo "Not connected")
 
 echo ""
 echo "============================================================"
-log_ok "Raspberry Pi NAS Setup Complete!"
+log_ok "rpi-nas-cloud Setup Complete!"
 echo "============================================================"
+echo "  Mode            : $([ "$BASE_ONLY" = "true" ] && echo "Base Pi Only" || ([ "$SKIP_NEXTCLOUD" = "true" ] && echo "Lightweight NAS" || echo "Full NAS + Cloud"))"
 echo "  Local IP        : ${LOCAL_IP:-N/A}"
 echo "  Tailscale IP    : ${TS_IP}"
-echo "  Storage Mount   : ${MOUNT_POINT}"
-echo "  FileBrowser     : http://${LOCAL_IP:-<pi-ip>}:${FILEBROWSER_PORT}"
-if [ "$SKIP_NEXTCLOUD" = "false" ]; then
-    echo "  Nextcloud       : http://${LOCAL_IP:-<pi-ip>}/"
+if [ "$BASE_ONLY" = "false" ]; then
+    echo "  Storage Mount   : ${MOUNT_POINT}"
+    echo "  FileBrowser     : http://${LOCAL_IP:-<pi-ip>}:${FILEBROWSER_PORT}"
+    if [ "$SKIP_NEXTCLOUD" = "false" ]; then
+        echo "  Nextcloud       : http://${LOCAL_IP:-<pi-ip>}/"
+    fi
+    echo "  Samba (Windows) : \\\\${LOCAL_IP:-<pi-ip>}\\${SAMBA_SHARE_NAME}"
 fi
-echo "  Samba (Windows) : \\\\${LOCAL_IP:-<pi-ip>}\\${SAMBA_SHARE_NAME}"
 if [ "$WITH_HOTSPOT" = "true" ]; then
     echo "  Offline Hotspot : ${HOTSPOT_SSID} -> http://${HOTSPOT_IP}:${FILEBROWSER_PORT}"
 fi

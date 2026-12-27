@@ -127,6 +127,8 @@ fi
 # 1. Stop, disable, and remove systemd units
 log_step "Stopping and removing systemd services"
 UNITS=(
+    pi-wifi-prefer.timer
+    pi-wifi-prefer.service
     pi-auto-hotspot.service
     pi-telegram-bot.service
     pi-health.timer
@@ -157,8 +159,10 @@ FILES_TO_REMOVE=(
     /usr/local/bin/pi_telegram_bot.py
     /usr/local/bin/pi_telegram_bot.py.bak
     /usr/local/bin/pi_auto_hotspot.sh
+    /usr/local/bin/pi_wifi_prefer.sh
     /usr/local/bin/filebrowser
     /etc/pi-telegram.env
+    /etc/pi-wifi.env
     /etc/sudoers.d/010_pi_nas_bot
     /etc/NetworkManager/conf.d/wifi-powersave-off.conf
 )

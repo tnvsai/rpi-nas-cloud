@@ -25,15 +25,38 @@ if [ -n "${HOSTNAME_NAME:-}" ] && command -v hostnamectl >/dev/null 2>&1; then
     fi
 fi
 
-# Configure NetworkManager Wi-Fi priority if requested
+# Configure NetworkManager preferred Wi-Fi / personal hotspot priority
 if [ -n "${PRIMARY_WIFI_SSID:-}" ] && command -v nmcli >/dev/null 2>&1; then
     if nmcli -t -f NAME connection show | grep -Fxq "$PRIMARY_WIFI_SSID"; then
         nmcli connection modify "$PRIMARY_WIFI_SSID" \
             connection.autoconnect yes \
-            connection.autoconnect-priority "${PRIMARY_WIFI_PRIORITY:-10}"
-        log_ok "Set Wi-Fi '$PRIMARY_WIFI_SSID' autoconnect priority to ${PRIMARY_WIFI_PRIORITY:-10}"
+            connection.autoconnect-priority "${PRIMARY_WIFI_PRIORITY:-20}"
+        log_ok "Set Wi-Fi '${PRIMARY_WIFI_SSID}' autoconnect priority to ${PRIMARY_WIFI_PRIORITY:-20}"
+    elif [ -n "${PRIMARY_WIFI_PASSWORD:-}" ]; then
+        nmcli connection add type wifi ifname wlan0 con-name "$PRIMARY_WIFI_SSID" \
+            ssid "$PRIMARY_WIFI_SSID" \
+            wifi-sec.key-mgmt wpa-psk \
+            wifi-sec.psk "$PRIMARY_WIFI_PASSWORD" \
+            connection.autoconnect yes \
+            connection.autoconnect-priority "${PRIMARY_WIFI_PRIORITY:-20}"
+        log_ok "Added preferred Wi-Fi '${PRIMARY_WIFI_SSID}' (priority ${PRIMARY_WIFI_PRIORITY:-20})"
     else
-        log_warn "Saved Wi-Fi profile '$PRIMARY_WIFI_SSID' not found — skipping priority setting."
+        log_warn "Saved Wi-Fi profile '${PRIMARY_WIFI_SSID}' not found and PRIMARY_WIFI_PASSWORD not set — skipping."
+    fi
+
+    # Optional active auto-switch timer (switches even if already on another Wi-Fi)
+    if [ "${WIFI_AUTO_SWITCH:-false}" = "true" ]; then
+        cat > /etc/pi-wifi.env <<EOF
+PRIMARY_WIFI_SSID="${PRIMARY_WIFI_SSID}"
+HOTSPOT_SSID="${HOTSPOT_SSID}"
+EOF
+        chmod 644 /etc/pi-wifi.env
+        install -m 755 -o root -g root "${REPO_DIR}/scripts/pi_wifi_prefer.sh" /usr/local/bin/pi_wifi_prefer.sh
+        cp "${REPO_DIR}/systemd/pi-wifi-prefer.service" /etc/systemd/system/pi-wifi-prefer.service
+        cp "${REPO_DIR}/systemd/pi-wifi-prefer.timer" /etc/systemd/system/pi-wifi-prefer.timer
+        systemctl daemon-reload
+        systemctl enable --now pi-wifi-prefer.timer
+        log_ok "Enabled active Wi-Fi auto-switch timer for '${PRIMARY_WIFI_SSID}' (every 2 min)."
     fi
 fi
 
