@@ -5,7 +5,7 @@ Wants=NetworkManager.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/pi_auto_hotspot.sh
+ExecStart=/usr/local/bin/pi-auto-hotspot.sh
 RemainAfterExit=yes
 
 [Install]

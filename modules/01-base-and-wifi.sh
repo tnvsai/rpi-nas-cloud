@@ -1,8 +1,8 @@
 #!/bin/bash
-# Module 01: Base OS packages, timezone, hostname, Wi-Fi tuning
+# Module 01: Base OS packages, timezone, hostname, Wi-Fi priority/power-save/auto-switch
 set -euo pipefail
 
-log_step "01 — Base system setup"
+log_step "01 — Base system & Wi-Fi setup"
 
 if ! id "$PI_USER" >/dev/null 2>&1; then
     log_err "User '$PI_USER' does not exist on this Pi. Set PI_USER in .env."
@@ -51,7 +51,7 @@ PRIMARY_WIFI_SSID="${PRIMARY_WIFI_SSID}"
 HOTSPOT_SSID="${HOTSPOT_SSID}"
 EOF
         chmod 644 /etc/pi-wifi.env
-        install -m 755 -o root -g root "${REPO_DIR}/scripts/pi_wifi_prefer.sh" /usr/local/bin/pi_wifi_prefer.sh
+        install -m 755 -o root -g root "${REPO_DIR}/scripts/wifi-prefer.sh" /usr/local/bin/pi-wifi-prefer.sh
         cp "${REPO_DIR}/systemd/pi-wifi-prefer.service" /etc/systemd/system/pi-wifi-prefer.service
         cp "${REPO_DIR}/systemd/pi-wifi-prefer.timer" /etc/systemd/system/pi-wifi-prefer.timer
         systemctl daemon-reload

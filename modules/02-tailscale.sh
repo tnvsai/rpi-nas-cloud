@@ -1,8 +1,8 @@
 #!/bin/bash
-# Module 04: Tailscale remote mesh VPN (optional interactive login)
+# Module 02: Tailscale remote mesh VPN (optional interactive login)
 set -euo pipefail
 
-log_step "04 — Tailscale setup"
+log_step "02 — Tailscale setup"
 
 if ! command -v tailscale >/dev/null 2>&1; then
     curl -fsSL https://tailscale.com/install.sh | sh

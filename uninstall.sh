@@ -153,10 +153,15 @@ log_ok "Selected systemd units removed."
 # 2. Remove NAS/local-server files (and optionally Base Telegram/Wi-Fi files)
 log_step "Removing scripts and FileBrowser"
 NAS_FILES=(
+    /usr/local/bin/pi-auto-hotspot.sh
     /usr/local/bin/pi_auto_hotspot.sh
     /usr/local/bin/filebrowser
 )
 BASE_FILES=(
+    /usr/local/bin/pi-boot-report.sh
+    /usr/local/bin/pi-health-check.sh
+    /usr/local/bin/pi-telegram-bot.py
+    /usr/local/bin/pi-wifi-prefer.sh
     /usr/local/bin/pi_status_boot.sh
     /usr/local/bin/pi_status_boot.sh.bak
     /usr/local/bin/pi_health_check.sh

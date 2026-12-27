@@ -138,12 +138,12 @@ if [ "$WITH_HOTSPOT" = "false" ] && [ "$NON_INTERACTIVE" = "false" ]; then
 fi
 
 # Run modules in order (sourced so env vars, lib helpers, and updated DRIVE_UUID persist)
-source "${REPO_DIR}/modules/01-base-system.sh"
-source "${REPO_DIR}/modules/04-tailscale.sh"
+source "${REPO_DIR}/modules/01-base-and-wifi.sh"
+source "${REPO_DIR}/modules/02-tailscale.sh"
 
 if [ "$BASE_ONLY" = "false" ]; then
-    source "${REPO_DIR}/modules/02-storage.sh"
-    source "${REPO_DIR}/modules/03-samba.sh"
+    source "${REPO_DIR}/modules/03-storage.sh"
+    source "${REPO_DIR}/modules/04-samba.sh"
 
     if [ "$SKIP_NEXTCLOUD" = "false" ]; then
         source "${REPO_DIR}/modules/05-nextcloud.sh"
@@ -159,7 +159,7 @@ fi
 source "${REPO_DIR}/modules/07-telegram.sh"
 
 if [ "$WITH_HOTSPOT" = "true" ]; then
-    source "${REPO_DIR}/modules/08-hotspot.sh"
+    source "${REPO_DIR}/modules/08-offline-hotspot.sh"
 else
     log_warn "Skipping offline hotspot (enable anytime with: sudo ./setup.sh --with-hotspot)."
 fi

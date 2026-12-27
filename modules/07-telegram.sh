@@ -31,9 +31,9 @@ chown "root:${PI_USER}" "$ENV_FILE"
 chmod 640 "$ENV_FILE"
 
 # Install runtime scripts
-install -m 700 -o root -g root "${REPO_DIR}/scripts/pi_status_boot.sh" /usr/local/bin/pi_status_boot.sh
-install -m 700 -o root -g root "${REPO_DIR}/scripts/pi_health_check.sh" /usr/local/bin/pi_health_check.sh
-install -m 700 -o "${PI_USER}" -g "${PI_USER}" "${REPO_DIR}/scripts/pi_telegram_bot.py" /usr/local/bin/pi_telegram_bot.py
+install -m 700 -o root -g root "${REPO_DIR}/scripts/boot-report.sh" /usr/local/bin/pi-boot-report.sh
+install -m 700 -o root -g root "${REPO_DIR}/scripts/health-check.sh" /usr/local/bin/pi-health-check.sh
+install -m 700 -o "${PI_USER}" -g "${PI_USER}" "${REPO_DIR}/scripts/telegram-bot.py" /usr/local/bin/pi-telegram-bot.py
 
 # Install systemd units
 cp "${REPO_DIR}/systemd/pi-boot-report.service" /etc/systemd/system/pi-boot-report.service

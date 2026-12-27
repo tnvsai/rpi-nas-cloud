@@ -25,7 +25,7 @@ log_ok "Detected PHP ${PHP_VER}"
 
 # Ensure MariaDB waits for external mount
 mkdir -p /etc/systemd/system/mariadb.service.d
-render_template "${REPO_DIR}/templates/mariadb-override.conf.tpl" \
+render_template "${REPO_DIR}/templates/mariadb-mount-override.conf.tpl" \
     /etc/systemd/system/mariadb.service.d/override.conf \
     "MOUNT_POINT=${MOUNT_POINT}"
 

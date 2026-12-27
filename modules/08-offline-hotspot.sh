@@ -42,7 +42,7 @@ else
     log_ok "Created NetworkManager AP profile '${HOTSPOT_SSID}'."
 fi
 
-install -m 755 -o root -g root "${REPO_DIR}/scripts/pi_auto_hotspot.sh" /usr/local/bin/pi_auto_hotspot.sh
+install -m 755 -o root -g root "${REPO_DIR}/scripts/auto-hotspot.sh" /usr/local/bin/pi-auto-hotspot.sh
 cp "${REPO_DIR}/systemd/pi-auto-hotspot.service" /etc/systemd/system/pi-auto-hotspot.service
 
 systemctl daemon-reload

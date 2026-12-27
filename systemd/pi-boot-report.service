@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/pi_status_boot.sh
+ExecStart=/usr/local/bin/pi-boot-report.sh
 RemainAfterExit=yes
 
 [Install]

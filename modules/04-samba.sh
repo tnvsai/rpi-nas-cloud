@@ -1,8 +1,8 @@
 #!/bin/bash
-# Module 03: Samba (SMB) share for Windows/macOS/Linux File Explorer
+# Module 04: Samba (SMB) share for Windows/macOS/Linux File Explorer
 set -euo pipefail
 
-log_step "03 — Samba share setup ([${SAMBA_SHARE_NAME}])"
+log_step "04 — Samba share setup ([${SAMBA_SHARE_NAME}])"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y samba samba-common-bin

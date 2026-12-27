@@ -133,24 +133,24 @@ rpi-nas-cloud/
 ├── uninstall.sh                 # Safe uninstaller (keeps personal drive data by default)
 ├── modules/
 │   ├── lib.sh                   # Logging, template renderer, prompt helpers
-│   ├── 01-base-system.sh        # Packages, timezone, hostname, Wi-Fi priority & power-save off
-│   ├── 02-storage.sh            # Safe ext4 UUID mount in /etc/fstab
-│   ├── 03-samba.sh              # Samba share configuration & smbpasswd
-│   ├── 04-tailscale.sh          # Tailscale install & optional Tailscale Serve
+│   ├── 01-base-and-wifi.sh      # Packages, timezone, hostname, Wi-Fi priority/power-save/auto-switch
+│   ├── 02-tailscale.sh          # Tailscale install & optional Tailscale Serve
+│   ├── 03-storage.sh            # Safe ext4 UUID mount in /etc/fstab
+│   ├── 04-samba.sh              # Samba share configuration & smbpasswd
 │   ├── 05-nextcloud.sh          # Apache, PHP tuning, MariaDB (on HDD), Redis, Nextcloud, cron
 │   ├── 06-filebrowser.sh        # FileBrowser install, DB init & systemd service
 │   ├── 07-telegram.sh           # /etc/pi-telegram.env, boot report, health timer & 2-way bot
-│   └── 08-hotspot.sh            # Optional offline AP profile & auto-failover service
+│   └── 08-offline-hotspot.sh    # Optional offline AP profile & auto-failover service
 ├── scripts/
-│   ├── pi_status_boot.sh        # Boot notification with clickable links (base-only aware)
-│   ├── pi_health_check.sh       # Hourly alert-only monitor (base-only aware)
-│   ├── pi_telegram_bot.py       # 2-way Telegram control bot (base-only aware)
-│   ├── pi_auto_hotspot.sh       # Auto-starts AP if no Wi-Fi/Ethernet connects on boot
-│   └── pi_wifi_prefer.sh        # Optional 2-min preferred Wi-Fi/hotspot auto-switch
+│   ├── boot-report.sh           # Boot notification with clickable links (base-only aware)
+│   ├── health-check.sh          # Hourly alert-only monitor (base-only aware)
+│   ├── telegram-bot.py          # 2-way Telegram control bot (base-only aware)
+│   ├── auto-hotspot.sh          # Auto-starts AP if no Wi-Fi/Ethernet connects on boot
+│   └── wifi-prefer.sh           # Optional 2-min preferred Wi-Fi/hotspot auto-switch
 ├── templates/
 │   ├── apache-nextcloud.conf.tpl
 │   ├── mariadb-datadir.cnf.tpl
-│   ├── mariadb-override.conf.tpl
+│   ├── mariadb-mount-override.conf.tpl
 │   ├── php-nextcloud.ini.tpl
 │   └── samba-share.conf.tpl
 └── systemd/
@@ -199,10 +199,10 @@ Once `07-telegram.sh` runs, open your bot in Telegram and use the `/` menu:
 
 * **External drive on Windows:** `ext4` drives are not natively readable in Windows File Explorer. **Never click "Format"** if Windows prompts you. Access files over Samba/FileBrowser, use `wsl --mount` in Windows 10/11, or a reader like DiskInternals Linux Reader.
 * **Safe unplugging:** run `sudo systemctl stop mariadb filebrowser apache2 smbd && sudo umount /mnt/sai_personal` (or `sudo shutdown -h now`) before unplugging the USB drive.
-* **Slow transfer speeds:** avoid routing transfers across a phone hotspot and a separate router. Keep both Pi and client on the **same 5 GHz Wi-Fi or Ethernet**, and keep Wi-Fi power saving disabled (handled automatically by `01-base-system.sh`).
+* **Slow transfer speeds:** avoid routing transfers across a phone hotspot and a separate router. Keep both Pi and client on the **same 5 GHz Wi-Fi or Ethernet**, and keep Wi-Fi power saving disabled (handled automatically by `01-base-and-wifi.sh`).
 * **apt IPv6 errors:** if `apt` fails on IPv6-only routes, run `sudo apt-get -o Acquire::ForceIPv4=true update` before `./setup.sh`.
 * **Drive didn't mount on boot:** run `sudo systemctl start mnt-sai_personal.mount && sudo systemctl restart mariadb filebrowser`.
-* **Security:** `/etc/pi-telegram.env` is stored with mode `0640 root:<PI_USER>` and `/usr/local/bin/pi_telegram_bot.py` with `0700`. The bot strictly ignores every Telegram chat other than `CHAT_ID`. On a fresh Pi, `07-telegram.sh` grants scoped passwordless `sudo` only for `nmcli`, `systemctl start/restart`, and `reboot` (so arbitrary `sudo` commands via `/cmd` are blocked unless you grant broader `sudo` yourself).
+* **Security:** `/etc/pi-telegram.env` is stored with mode `0640 root:<PI_USER>` and `/usr/local/bin/pi-telegram-bot.py` with `0700`. The bot strictly ignores every Telegram chat other than `CHAT_ID`. On a fresh Pi, `07-telegram.sh` grants scoped passwordless `sudo` only for `nmcli`, `systemctl start/restart`, and `reboot` (so arbitrary `sudo` commands via `/cmd` are blocked unless you grant broader `sudo` yourself).
 
 ---
 

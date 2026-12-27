@@ -7,7 +7,7 @@ Wants=network-online.target
 Type=simple
 User=__PI_USER__
 Group=__PI_USER__
-ExecStart=/usr/bin/python3 /usr/local/bin/pi_telegram_bot.py
+ExecStart=/usr/bin/python3 /usr/local/bin/pi-telegram-bot.py
 Restart=always
 RestartSec=5
 

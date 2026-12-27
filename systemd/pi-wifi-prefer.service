@@ -4,4 +4,4 @@ After=NetworkManager.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/bin/pi_wifi_prefer.sh
+ExecStart=/usr/local/bin/pi-wifi-prefer.sh

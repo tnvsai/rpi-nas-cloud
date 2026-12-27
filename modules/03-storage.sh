@@ -1,9 +1,9 @@
 #!/bin/bash
-# Module 02: External ext4 hard drive mount in /etc/fstab
+# Module 03: External ext4 hard drive mount in /etc/fstab
 # Never formats a drive unless FORMAT_DRIVE="true" (--format-drive) and confirmed.
 set -euo pipefail
 
-log_step "02 — External storage setup (${MOUNT_POINT})"
+log_step "03 — External storage setup (${MOUNT_POINT})"
 
 mkdir -p "$MOUNT_POINT"
 
