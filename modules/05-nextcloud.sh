@@ -18,7 +18,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get install -y \
     apache2 libapache2-mod-php mariadb-server redis-server php-redis \
     php php-cli php-mysql php-intl php-imagick php-gmp php-bcmath \
-    php-curl php-gd php-mbstring php-xml php-zip php-bz2 bzip2
+    php-curl php-gd php-mbstring php-xml php-zip php-bz2 bzip2 cron
 
 PHP_VER=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 log_ok "Detected PHP ${PHP_VER}"

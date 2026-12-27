@@ -11,7 +11,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y curl wget git htop iotop ca-certificates jq python3
+apt-get install -y curl wget git htop iotop ca-certificates jq python3 iw rfkill iputils-ping sudo
 
 if [ -n "${TIMEZONE:-}" ] && command -v timedatectl >/dev/null 2>&1; then
     timedatectl set-timezone "$TIMEZONE" || log_warn "Could not set timezone to $TIMEZONE"

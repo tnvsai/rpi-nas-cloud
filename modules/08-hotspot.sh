@@ -4,6 +4,14 @@ set -euo pipefail
 
 log_step "08 — Offline hotspot setup (${HOTSPOT_SSID} @ ${HOTSPOT_IP})"
 
+export DEBIAN_FRONTEND=noninteractive
+# dnsmasq-base is required by NetworkManager ipv4.method=shared (DHCP server for AP clients)
+apt-get install -y dnsmasq-base
+if systemctl list-unit-files dnsmasq.service --no-legend 2>/dev/null | grep -q "^dnsmasq.service"; then
+    systemctl stop dnsmasq.service 2>/dev/null || true
+    systemctl disable dnsmasq.service 2>/dev/null || true
+fi
+
 if [ "${#HOTSPOT_PASSWORD}" -lt 8 ]; then
     log_err "HOTSPOT_PASSWORD must be at least 8 characters."
     exit 1

@@ -41,6 +41,19 @@ One-command, idempotent installer for a complete Raspberry Pi 4 NAS server (test
 
 ---
 
+## Prerequisites (Only Manual Steps)
+
+Before running `setup.sh`, the only things that cannot be automated are:
+
+1. **Flash Raspberry Pi OS (64-bit)** using Raspberry Pi Imager (set username, password, Wi-Fi, timezone, and enable **SSH**).
+2. **Plug in your external USB 3.0 drive** (blue port on Pi 4) and use an official 5.1V/3A power supply.
+3. **Create a Telegram bot** (optional, via `@BotFather`) if you want boot reports, health alerts, and 2-way bot control.
+4. **Tailscale sign-in** happens once via a browser link during `setup.sh` (or pass `TAILSCALE_AUTHKEY` in `.env` to make it 100% unattended). If you set `ENABLE_TAILSCALE_SERVE="true"`, enable MagicDNS + HTTPS Certificates in the Tailscale admin console first.
+
+Everything else (packages, drive mount, Samba, MariaDB-on-HDD, Redis, Nextcloud, cron, FileBrowser, Telegram services, Wi-Fi tuning, and optional offline hotspot) is handled automatically by `setup.sh`.
+
+---
+
 ## Quick Start (One-Command Setup)
 
 On a fresh **Raspberry Pi OS (64-bit)** install (with SSH enabled and your external drive plugged into a **blue USB 3.0** port):
@@ -160,7 +173,7 @@ Once `07-telegram.sh` runs, open your bot in Telegram and use the `/` menu:
 * **Slow transfer speeds:** avoid routing transfers across a phone hotspot and a separate router. Keep both Pi and client on the **same 5 GHz Wi-Fi or Ethernet**, and keep Wi-Fi power saving disabled (handled automatically by `01-base-system.sh`).
 * **apt IPv6 errors:** if `apt` fails on IPv6-only routes, run `sudo apt-get -o Acquire::ForceIPv4=true update` before `./setup.sh`.
 * **Drive didn't mount on boot:** run `sudo systemctl start mnt-sai_personal.mount && sudo systemctl restart mariadb filebrowser`.
-* **Security:** `/etc/pi-telegram.env` is stored with mode `0640 root:<PI_USER>` and `/usr/local/bin/pi_telegram_bot.py` with `0700`. The bot strictly ignores every Telegram chat other than `CHAT_ID`.
+* **Security:** `/etc/pi-telegram.env` is stored with mode `0640 root:<PI_USER>` and `/usr/local/bin/pi_telegram_bot.py` with `0700`. The bot strictly ignores every Telegram chat other than `CHAT_ID`. On a fresh Pi, `07-telegram.sh` grants scoped passwordless `sudo` only for `nmcli`, `systemctl start/restart`, and `reboot` (so arbitrary `sudo` commands via `/cmd` are blocked unless you grant broader `sudo` yourself).
 
 ---
 
