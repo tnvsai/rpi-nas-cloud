@@ -65,40 +65,29 @@ if [ "$FLAGS_PASSED" = "false" ]; then
     echo "============================================================"
     echo "  rpi-nas-cloud — Uninstall"
     echo "============================================================"
-    echo "  1) Remove NAS & server apps (keep Wi-Fi, Tailscale & Telegram)"
+    echo "  1) Remove everything EXCEPT Wi-Fi, Tailscale & Telegram"
     echo "     Removes: FileBrowser, Nextcloud, Samba, Apache, MariaDB,"
-    echo "              Redis, PHP & offline hotspot"
-    echo "     Keeps:   Wi-Fi, Tailscale, Telegram & all drive files"
+    echo "              Redis, PHP, offline hotspot & /etc/fstab (unmounts drive)"
+    echo "     Keeps:   Wi-Fi, Tailscale, Telegram & ALL files on the drive"
     echo ""
-    echo "  2) Remove everything (keep Tailscale, saved Wi-Fi & drive files)"
-    echo "     Same as 1, plus removes Telegram, Wi-Fi tweaks & /etc/fstab"
+    echo "  2) Remove everything (keep only Tailscale & saved Wi-Fi)"
+    echo "     Removes: everything above + Telegram & Wi-Fi tweaks"
+    echo "     Keeps:   Tailscale, saved Wi-Fi & ALL files on the drive"
     echo ""
-    echo "  3) Remove everything + delete Nextcloud & DB folders"
-    echo "     Same as 2, plus deletes nextcloud_data & .pi-system"
-    echo "     Keeps:   Tailscale, saved Wi-Fi & your other personal files"
-    echo ""
-    echo "  4) Cancel"
+    echo "  3) Cancel"
     echo "============================================================"
-    read -r -p "Choose an option [1-4]: " choice
+    read -r -p "Choose an option [1-3]: " choice
     case "$choice" in
         1)
             KEEP_BASE="true"
+            REMOVE_FSTAB="true"
             PURGE_PACKAGES="true"
-            read -r -p "Also unmount ${MOUNT_POINT} & remove from /etc/fstab? [y/N]: " fstab_ans
-            if [[ "$fstab_ans" =~ ^[Yy]$ ]]; then
-                REMOVE_FSTAB="true"
-            fi
             ;;
         2)
             REMOVE_FSTAB="true"
             PURGE_PACKAGES="true"
             ;;
-        3)
-            REMOVE_FSTAB="true"
-            PURGE_PACKAGES="true"
-            PURGE_DATA="true"
-            ;;
-        4|"")
+        3|"")
             echo "Cancelled."
             exit 0
             ;;

@@ -220,11 +220,10 @@ Run the interactive uninstaller — no flags to remember:
 sudo ./uninstall.sh
 ```
 
-It displays a simple 3-option menu (always keeping your personal files on the drive, saved Wi-Fi profiles, and Tailscale intact so you don't lose SSH), asks for confirmation, removes the selected components, and runs an **automatic post-cleanup verification check** at the end:
+It displays a simple 2-option menu (**neither option deletes any file on your hard drive**), asks for confirmation, removes the selected components, and runs an **automatic post-cleanup verification check** at the end:
 
-1. **Remove NAS & server apps (keep Wi-Fi, Tailscale & Telegram)** — removes FileBrowser, Nextcloud, Samba, Apache, MariaDB, Redis, PHP & offline hotspot (optionally unmounts & removes `/etc/fstab`); auto-sets `NAS_ENABLED="false"` so Telegram runs in clean Base Pi mode.
-2. **Remove everything (keep Tailscale, saved Wi-Fi & drive files)** — same as 1, plus removes Telegram, Wi-Fi tweaks & `/etc/fstab` entry.
-3. **Remove everything + delete Nextcloud & DB folders** — same as 2, plus deletes `nextcloud_data` and `.pi-system` (requires typing `DELETE DATA`).
+1. **Remove everything EXCEPT Wi-Fi, Tailscale & Telegram** — removes FileBrowser, Nextcloud, Samba, Apache, MariaDB, Redis, PHP, offline hotspot & `/etc/fstab` (unmounts drive); keeps Wi-Fi, Tailscale, Telegram (auto-sets `NAS_ENABLED="false"`) & **all files on the drive**.
+2. **Remove everything (keep only Tailscale & saved Wi-Fi)** — same as 1, plus removes Telegram & Wi-Fi tweaks; keeps Tailscale, saved Wi-Fi & **all files on the drive**.
 
 To remove Tailscale as well (after finishing over local SSH):
 
