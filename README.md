@@ -59,7 +59,7 @@ Everything else (packages, drive mount, Samba, MariaDB-on-HDD, Redis, Nextcloud,
 On a fresh **Raspberry Pi OS (64-bit)** install (with SSH enabled and your external drive plugged into a **blue USB 3.0** port):
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/rpi-nas-cloud.git
+git clone https://github.com/tnvsai/rpi-nas-cloud.git
 cd rpi-nas-cloud
 cp .env.example .env
 nano .env              # Fill in DRIVE_UUID, passwords, Telegram token/chat ID
