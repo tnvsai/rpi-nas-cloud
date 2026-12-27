@@ -105,6 +105,7 @@ rpi-nas-cloud/
 ├── .gitattributes               # Enforces Unix LF line endings
 ├── .gitignore                   # Blocks .env, *.db, *.bak, *.log
 ├── setup.sh                     # Master installer orchestrator
+├── uninstall.sh                 # Safe uninstaller (keeps personal drive data by default)
 ├── modules/
 │   ├── lib.sh                   # Logging, template renderer, prompt helpers
 │   ├── 01-base-system.sh        # Packages, timezone, hostname, Wi-Fi priority & power-save off
@@ -180,3 +181,29 @@ Once `07-telegram.sh` runs, open your bot in Telegram and use the `/` menu:
 ## Re-Running Safely (Idempotency)
 
 You can re-run `sudo ./setup.sh` anytime to apply changes or add optional modules (like `--with-hotspot`). Existing Nextcloud installs, FileBrowser databases, Samba users, and `/etc/fstab` entries are preserved automatically.
+
+---
+
+## Uninstall / Cleanup
+
+By default, `uninstall.sh` removes all services, scripts, Nextcloud web files, Samba share block, FileBrowser, Telegram configs, and hotspot profile — while **keeping your personal files**, `/etc/fstab`, Tailscale (so you don't lose SSH), and apt packages:
+
+```bash
+# Safe cleanup (keeps data, /etc/fstab, Tailscale, and apt packages)
+sudo ./uninstall.sh
+
+# Also remove /etc/fstab entry and unmount the drive
+sudo ./uninstall.sh --remove-fstab
+
+# Also purge Samba, Apache, MariaDB, Redis, and PHP packages
+sudo ./uninstall.sh --purge-packages
+
+# DESTRUCTIVE: also delete nextcloud_data and .pi-system (requires typing DELETE DATA)
+sudo ./uninstall.sh --purge-data --remove-fstab --purge-packages
+```
+
+To remove Tailscale as well (after finishing over local SSH):
+
+```bash
+sudo tailscale logout && sudo apt purge -y tailscale
+```
