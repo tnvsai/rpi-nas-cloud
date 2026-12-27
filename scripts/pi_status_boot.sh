@@ -63,6 +63,25 @@ RAM_USAGE=$(free -h | awk 'NR==2 {print $3 " / " $2}')
 CPU_LOAD=$(awk '{print $1 ", " $2 ", " $3}' /proc/loadavg)
 UPTIME=$(uptime -p)
 
+# Power / under-voltage & throttling check (Raspberry Pi)
+POWER_STATUS="N/A"
+if command -v vcgencmd >/dev/null 2>&1; then
+    THROTTLED_HEX=$(vcgencmd get_throttled 2>/dev/null | cut -d= -f2 || true)
+    if [ -n "$THROTTLED_HEX" ]; then
+        THROTTLED_VAL=$((THROTTLED_HEX))
+        FLAGS=()
+        [ $((THROTTLED_VAL & 0x1)) -ne 0 ] && FLAGS+=("Under-voltage NOW")
+        [ $((THROTTLED_VAL & 0x4)) -ne 0 ] && FLAGS+=("Throttled NOW")
+        [ $((THROTTLED_VAL & 0x10000)) -ne 0 ] && FLAGS+=("Under-voltage since boot")
+        [ $((THROTTLED_VAL & 0x40000)) -ne 0 ] && FLAGS+=("Throttled since boot")
+        if [ ${#FLAGS[@]} -eq 0 ]; then
+            POWER_STATUS="✅ OK"
+        else
+            IFS=', '; POWER_STATUS="⚠️ ${FLAGS[*]} (${THROTTLED_HEX})"; unset IFS
+        fi
+    fi
+fi
+
 # 4. Build optional NAS status & clickable links
 NAS_SECTION=""
 LINKS_SECTION=""
@@ -148,6 +167,7 @@ MESSAGE="🖥️ <b>System Boot Report: ${HOSTNAME}</b>
 ${LINKS_SECTION}
 📊 <b>Status:</b>
 • Temperature: <code>${TEMP}</code>
+• Power: <code>${POWER_STATUS}</code>
 • CPU Load: <code>${CPU_LOAD}</code>
 • Memory (RAM): <code>${RAM_USAGE}</code>
 • Disk Usage (/): <code>${DISK_USAGE}</code>

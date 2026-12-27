@@ -56,6 +56,22 @@ if [ -f /sys/class/thermal/thermal_zone0/temp ]; then
     [ "$T" -ge 75 ] && PROBLEMS+=("CPU temperature is high: <b>${T}°C</b>")
 fi
 
+# Power / under-voltage & throttling check (Raspberry Pi)
+if command -v vcgencmd >/dev/null 2>&1; then
+    THROTTLED_HEX=$(vcgencmd get_throttled 2>/dev/null | cut -d= -f2 || true)
+    if [ -n "$THROTTLED_HEX" ]; then
+        THROTTLED_VAL=$((THROTTLED_HEX))
+        [ $((THROTTLED_VAL & 0x1)) -ne 0 ] && PROBLEMS+=("Under-voltage detected <b>NOW</b> (${THROTTLED_HEX})")
+        [ $((THROTTLED_VAL & 0x4)) -ne 0 ] && PROBLEMS+=("CPU is <b>throttled NOW</b> (${THROTTLED_HEX})")
+        if [ $((THROTTLED_VAL & 0x1)) -eq 0 ] && [ $((THROTTLED_VAL & 0x10000)) -ne 0 ]; then
+            PROBLEMS+=("Under-voltage occurred <b>since boot</b> (${THROTTLED_HEX}) — check PSU/cable")
+        fi
+        if [ $((THROTTLED_VAL & 0x4)) -eq 0 ] && [ $((THROTTLED_VAL & 0x40000)) -ne 0 ]; then
+            PROBLEMS+=("CPU throttling occurred <b>since boot</b> (${THROTTLED_HEX})")
+        fi
+    fi
+fi
+
 # Stay silent when healthy
 [ ${#PROBLEMS[@]} -eq 0 ] && exit 0
 

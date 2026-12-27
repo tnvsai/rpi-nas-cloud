@@ -86,6 +86,29 @@ def get_local_ip():
     return ip or "Unavailable"
 
 
+def get_power_status():
+    raw = run_cmd("vcgencmd get_throttled 2>/dev/null")
+    if "=" not in raw:
+        return "N/A"
+    hex_val = raw.split("=", 1)[1].strip()
+    try:
+        val = int(hex_val, 16)
+    except ValueError:
+        return html.escape(raw)
+    flags = []
+    if val & 0x1:
+        flags.append("Under-voltage NOW")
+    if val & 0x4:
+        flags.append("Throttled NOW")
+    if val & 0x10000:
+        flags.append("Under-voltage since boot")
+    if val & 0x40000:
+        flags.append("Throttled since boot")
+    if not flags:
+        return "✅ OK"
+    return f"⚠️ {', '.join(flags)} ({hex_val})"
+
+
 def get_system_status():
     hostname = html.escape(run_cmd("hostname"))
     wifi_ssid = run_cmd("nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1==\"yes\"{print $2; exit}'")
@@ -95,6 +118,7 @@ def get_system_status():
     tailscale_ok = bool(tailscale_ip) and tailscale_ip[0].isdigit()
 
     temp = html.escape(run_cmd("vcgencmd measure_temp 2>/dev/null || cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null"))
+    power = html.escape(get_power_status())
     load = html.escape(run_cmd("cat /proc/loadavg | awk '{print $1 \", \" $2 \", \" $3}'"))
     mem = html.escape(run_cmd("free -h | awk 'NR==2 {print $3 \" / \" $2}'"))
     root_disk = html.escape(run_cmd("df -h / | awk 'NR==2 {print $5 \" (Used: \" $3 \" of \" $2 \")\"}'"))
@@ -165,6 +189,7 @@ def get_system_status():
 
 📊 <b>System:</b>
 • Temperature: <code>{temp}</code>
+• Power: <code>{power}</code>
 • CPU Load: <code>{load}</code>
 • Memory (RAM): <code>{mem}</code>
 • Root Disk: <code>{root_disk}</code>
