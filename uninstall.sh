@@ -63,52 +63,42 @@ NEXTCLOUD_DB_USER="${NEXTCLOUD_DB_USER:-nextclouduser}"
 # Interactive menu when no flags are provided
 if [ "$FLAGS_PASSED" = "false" ]; then
     echo "============================================================"
-    echo "  rpi-nas-cloud — Uninstall Menu"
+    echo "  rpi-nas-cloud — Uninstall"
     echo "============================================================"
-    echo "  1) Remove NAS & local servers only (keep Base Pi)"
-    echo "     Removes FileBrowser, Nextcloud web files, Samba share"
-    echo "     & offline hotspot."
-    echo "     Keeps: Wi-Fi settings, Tailscale, Telegram, drive"
-    echo "     files, /etc/fstab & apt packages."
+    echo "  1) Remove NAS & server apps (keep Wi-Fi, Tailscale & Telegram)"
+    echo "     Removes: FileBrowser, Nextcloud, Samba, Apache, MariaDB,"
+    echo "              Redis, PHP & offline hotspot"
+    echo "     Keeps:   Wi-Fi, Tailscale, Telegram & all drive files"
     echo ""
-    echo "  2) Standard cleanup (also remove Telegram & Wi-Fi tweaks)"
-    echo "     Keeps: saved Wi-Fi profiles, drive files, /etc/fstab,"
-    echo "     Tailscale & apt packages."
+    echo "  2) Remove everything (keep Tailscale, saved Wi-Fi & drive files)"
+    echo "     Same as 1, plus removes Telegram, Wi-Fi tweaks & /etc/fstab"
     echo ""
-    echo "  3) Standard + remove /etc/fstab entry & unmount drive"
-    echo "     Keeps: saved Wi-Fi profiles, drive files, Tailscale &"
-    echo "     apt packages."
+    echo "  3) Remove everything + delete Nextcloud & DB folders"
+    echo "     Same as 2, plus deletes nextcloud_data & .pi-system"
+    echo "     Keeps:   Tailscale, saved Wi-Fi & your other personal files"
     echo ""
-    echo "  4) Standard + remove /etc/fstab + purge server packages"
-    echo "     Also removes Samba, Apache, MariaDB, Redis & PHP."
-    echo "     Keeps: saved Wi-Fi profiles, drive files & Tailscale."
-    echo ""
-    echo "  5) Full cleanup (except personal files)"
-    echo "     Same as 4 + deletes nextcloud_data and .pi-system (DB)."
-    echo "     Still keeps your other personal files on ${MOUNT_POINT}."
-    echo ""
-    echo "  6) Cancel"
+    echo "  4) Cancel"
     echo "============================================================"
-    read -r -p "Choose an option [1-6]: " choice
+    read -r -p "Choose an option [1-4]: " choice
     case "$choice" in
         1)
             KEEP_BASE="true"
+            PURGE_PACKAGES="true"
+            read -r -p "Also unmount ${MOUNT_POINT} & remove from /etc/fstab? [y/N]: " fstab_ans
+            if [[ "$fstab_ans" =~ ^[Yy]$ ]]; then
+                REMOVE_FSTAB="true"
+            fi
             ;;
         2)
-            ;;
-        3)
-            REMOVE_FSTAB="true"
-            ;;
-        4)
             REMOVE_FSTAB="true"
             PURGE_PACKAGES="true"
             ;;
-        5)
+        3)
             REMOVE_FSTAB="true"
             PURGE_PACKAGES="true"
             PURGE_DATA="true"
             ;;
-        6|"")
+        4|"")
             echo "Cancelled."
             exit 0
             ;;
