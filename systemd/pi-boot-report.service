@@ -1,0 +1,12 @@
+[Unit]
+Description=Send Pi Status Report to Telegram on Boot
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pi_status_boot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

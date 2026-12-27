@@ -1,0 +1,12 @@
+[Unit]
+Description=Auto-start offline Wi-Fi hotspot if no saved Wi-Fi connects on boot
+After=NetworkManager-wait-online.service
+Wants=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pi_auto_hotspot.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

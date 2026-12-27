@@ -1,0 +1,169 @@
+# Raspberry Pi 4 NAS & Personal Cloud Setup
+
+One-command, idempotent installer for a complete Raspberry Pi 4 NAS server (tested on **Debian 13 / Raspberry Pi OS 64-bit**):
+
+* **External `ext4` HDD auto-mount** (`/etc/fstab` with `nofail` and 30s USB spin-up timeout)
+* **Samba (SMB)** Windows/macOS/Linux network share (vetoes internal Nextcloud & DB folders)
+* **Nextcloud + Apache + MariaDB + Redis + 5-min Cron** (MariaDB datadir stored on the HDD to reduce microSD wear)
+* **FileBrowser** lightweight web UI on port `8080` for fast mobile/browser upload & download
+* **Tailscale** encrypted remote access (optional Tailscale Serve HTTPS)
+* **Telegram suite** sharing a single `/etc/pi-telegram.env`:
+  * Boot status report with Wi-Fi SSID, Local/Tailscale IPs, and **clickable links**
+  * Hourly alert-only health monitor (services, mount, HTTP, disk ≥ 90%, temp ≥ 75 °C)
+  * 2-way control bot (`/status`, `/wifi`, `/connect`, `/mount`, `/restart`, `/hotspot`, `/reboot`, `/cmd`)
+* **Optional offline Wi-Fi hotspot (`SaiDrive`)** with automatic boot failover when no saved Wi-Fi/Ethernet is found
+
+---
+
+## Architecture
+
+```text
+                    Client Devices (Phone / Laptop / PC)
+                                    |
+        +---------------------------+---------------------------+
+        | (Local Wi-Fi / Tailscale) | (Optional Offline AP)     |
+        v                           v                           v
++---------------+          +----------------+          +----------------+
+| Samba (SMB)   |          | Nextcloud (80) |          | FileBrowser    |
+| \\IP\Share    |          | Apache+MariaDB |          | (8080) Web UI  |
++-------+-------+          | +Redis+Cron    |          +-------+--------+
+        |                  +--------+-------+                  |
+        +---------------------------+--------------------------+
+                                    |
+                       +------------v------------+
+                       | /mnt/sai_personal (ext4)|
+                       | External USB 3.0 Drive  |
+                       | • Shared files          |
+                       | • nextcloud_data/       |
+                       | • .pi-system/mysql/     |
+                       +-------------------------+
+```
+
+---
+
+## Quick Start (One-Command Setup)
+
+On a fresh **Raspberry Pi OS (64-bit)** install (with SSH enabled and your external drive plugged into a **blue USB 3.0** port):
+
+```bash
+git clone https://github.com/<YOUR_USERNAME>/pi-nas-setup.git
+cd pi-nas-setup
+cp .env.example .env
+nano .env              # Fill in DRIVE_UUID, passwords, Telegram token/chat ID
+chmod +x setup.sh
+sudo ./setup.sh
+```
+
+> Never commit `.env` to Git! It is already excluded in `.gitignore`.
+
+### Useful Flags
+
+```bash
+# Full stack + optional offline Wi-Fi hotspot & boot failover
+sudo ./setup.sh --with-hotspot
+
+# Lightweight stack (Drive + Samba + FileBrowser + Tailscale + Telegram, no Nextcloud)
+sudo ./setup.sh --skip-nextcloud
+
+# Format a BRAND-NEW/EMPTY drive as ext4 (DESTRUCTIVE — asks you to type YES)
+sudo ./setup.sh --format-drive
+
+# Unattended install (all required fields must be set in .env)
+sudo ./setup.sh --non-interactive
+```
+
+---
+
+## Finding Required `.env` Values
+
+* **Drive UUID:** run `lsblk -f` and copy the `UUID` of your `ext4` partition (e.g. `/dev/sda1`).
+* **FileBrowser password:** must be **at least 12 characters**.
+* **Telegram Bot Token:** create a bot via `@BotFather` on Telegram.
+* **Telegram Chat ID:** message your bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and read `message.chat.id`.
+* **Tailscale:** leave `TAILSCALE_AUTHKEY` empty to authenticate interactively via the printed URL during setup.
+
+---
+
+## Repository Structure
+
+```text
+pi-nas-setup/
+├── .env.example                 # Configuration template (no secrets)
+├── .gitattributes               # Enforces Unix LF line endings
+├── .gitignore                   # Blocks .env, *.db, *.bak, *.log
+├── setup.sh                     # Master installer orchestrator
+├── modules/
+│   ├── lib.sh                   # Logging, template renderer, prompt helpers
+│   ├── 01-base-system.sh        # Packages, timezone, hostname, Wi-Fi priority & power-save off
+│   ├── 02-storage.sh            # Safe ext4 UUID mount in /etc/fstab
+│   ├── 03-samba.sh              # Samba share configuration & smbpasswd
+│   ├── 04-tailscale.sh          # Tailscale install & optional Tailscale Serve
+│   ├── 05-nextcloud.sh          # Apache, PHP tuning, MariaDB (on HDD), Redis, Nextcloud, cron
+│   ├── 06-filebrowser.sh        # FileBrowser install, DB init & systemd service
+│   ├── 07-telegram.sh           # /etc/pi-telegram.env, boot report, health timer & 2-way bot
+│   └── 08-hotspot.sh            # Optional offline AP profile & auto-failover service
+├── scripts/
+│   ├── pi_status_boot.sh        # Boot notification with clickable links
+│   ├── pi_health_check.sh       # Hourly alert-only monitor
+│   ├── pi_telegram_bot.py       # 2-way Telegram control bot
+│   └── pi_auto_hotspot.sh       # Auto-starts AP if no Wi-Fi/Ethernet connects on boot
+├── templates/
+│   ├── apache-nextcloud.conf.tpl
+│   ├── mariadb-datadir.cnf.tpl
+│   ├── mariadb-override.conf.tpl
+│   ├── php-nextcloud.ini.tpl
+│   └── samba-share.conf.tpl
+└── systemd/
+    ├── filebrowser.service.tpl
+    ├── pi-auto-hotspot.service
+    ├── pi-boot-report.service
+    ├── pi-health.service
+    ├── pi-health.timer
+    └── pi-telegram-bot.service.tpl
+```
+
+---
+
+## Telegram Bot Commands
+
+Once `07-telegram.sh` runs, open your bot in Telegram and use the `/` menu:
+
+| Command | Action |
+| :--- | :--- |
+| `/status` | Live health, Wi-Fi SSID, Local/Tailscale IPs, storage, services & clickable links |
+| `/wifi` | Scan nearby Wi-Fi networks |
+| `/connect <SSID> <password>` | Connect to a Wi-Fi network |
+| `/mount` | Remount the external hard drive |
+| `/restart <service>` | Restart a service (e.g. `filebrowser`, `smbd`, `apache2`, `mariadb`) |
+| `/hotspot on` / `/hotspot off` | Toggle offline hotspot *(requires `--with-hotspot`)* |
+| `/reboot` | Reboot the Raspberry Pi |
+| `/cmd <command>` | Run a shell command *(restricted to your `CHAT_ID`)* |
+| `/help` | Show available commands |
+
+---
+
+## Client Access
+
+* **FileBrowser (browser/mobile):** `http://<LOCAL_IP>:8080` or `http://<TAILSCALE_IP>:8080`
+* **Nextcloud (browser/apps):** `http://<LOCAL_IP>/` or `http://<TAILSCALE_IP>/`
+* **Windows File Explorer (SMB):** `\\<IP>\<SAMBA_SHARE_NAME>`
+* **Offline Hotspot mode:** connect phone to `SaiDrive`, open `http://192.168.4.1:8080`
+
+> Note: Always use `http://` (not `https://`) unless you enabled Tailscale Serve HTTPS.
+
+---
+
+## Important Notes & Troubleshooting
+
+* **External drive on Windows:** `ext4` drives are not natively readable in Windows File Explorer. **Never click "Format"** if Windows prompts you. Access files over Samba/FileBrowser, use `wsl --mount` in Windows 10/11, or a reader like DiskInternals Linux Reader.
+* **Safe unplugging:** run `sudo systemctl stop mariadb filebrowser apache2 smbd && sudo umount /mnt/sai_personal` (or `sudo shutdown -h now`) before unplugging the USB drive.
+* **Slow transfer speeds:** avoid routing transfers across a phone hotspot and a separate router. Keep both Pi and client on the **same 5 GHz Wi-Fi or Ethernet**, and keep Wi-Fi power saving disabled (handled automatically by `01-base-system.sh`).
+* **apt IPv6 errors:** if `apt` fails on IPv6-only routes, run `sudo apt-get -o Acquire::ForceIPv4=true update` before `./setup.sh`.
+* **Drive didn't mount on boot:** run `sudo systemctl start mnt-sai_personal.mount && sudo systemctl restart mariadb filebrowser`.
+* **Security:** `/etc/pi-telegram.env` is stored with mode `0640 root:<PI_USER>` and `/usr/local/bin/pi_telegram_bot.py` with `0700`. The bot strictly ignores every Telegram chat other than `CHAT_ID`.
+
+---
+
+## Re-Running Safely (Idempotency)
+
+You can re-run `sudo ./setup.sh` anytime to apply changes or add optional modules (like `--with-hotspot`). Existing Nextcloud installs, FileBrowser databases, Samba users, and `/etc/fstab` entries are preserved automatically.

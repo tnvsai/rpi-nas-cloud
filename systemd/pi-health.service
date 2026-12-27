@@ -1,0 +1,8 @@
+[Unit]
+Description=Pi NAS health check (Telegram alert on problems)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/pi_health_check.sh

@@ -1,0 +1,9 @@
+# Secrets & local config — never commit these
+.env
+*.env
+!.env.example
+*.db
+*.bak
+*.log
+__pycache__/
+*.pyc
