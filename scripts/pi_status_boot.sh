@@ -94,18 +94,34 @@ if [ "$NAS_ON" = "true" ]; then
         DRIVE_USAGE="N/A"
     fi
 
+    # Ensure current Local IP is trusted by Nextcloud (DHCP IPs can change on hotspots)
+    if [ -n "$LOCAL_IP" ] && [ "$NEXTCLOUD_STATUS" != "not installed" ] && [ -f /var/www/html/nextcloud/occ ]; then
+        TD_LIST=$(sudo -u www-data php /var/www/html/nextcloud/occ config:system:get trusted_domains 2>/dev/null || true)
+        if ! echo "$TD_LIST" | grep -Fxq "$LOCAL_IP"; then
+            NEXT_IDX=$(echo "$TD_LIST" | sed '/^$/d' | wc -l)
+            sudo -u www-data php /var/www/html/nextcloud/occ config:system:set trusted_domains "$NEXT_IDX" --value="$LOCAL_IP" >/dev/null 2>&1 || true
+        fi
+    fi
+
+    TS_SERVE_URL=$(tailscale serve status 2>/dev/null | grep -oE 'https://[^ ]+' | head -n1 || true)
+
     LINKS=""
     if [ -n "$LOCAL_IP" ]; then
         LINKS+="• Local FileBrowser: http://${LOCAL_IP}:${FB_PORT}"
         [ "$NEXTCLOUD_STATUS" != "not installed" ] && LINKS+="
 • Local Nextcloud: http://${LOCAL_IP}/"
     fi
+    if [ -n "$TS_SERVE_URL" ] && [ "$NEXTCLOUD_STATUS" != "not installed" ]; then
+        [ -n "$LINKS" ] && LINKS+="
+"
+        LINKS+="• Nextcloud (HTTPS): ${TS_SERVE_URL}/"
+    fi
     if [ "$TAILSCALE_IP" != "Not connected" ]; then
         [ -n "$LINKS" ] && LINKS+="
 "
         LINKS+="• Tailscale FileBrowser: http://${TAILSCALE_IP}:${FB_PORT}"
         [ "$NEXTCLOUD_STATUS" != "not installed" ] && LINKS+="
-• Tailscale Nextcloud: http://${TAILSCALE_IP}/"
+• Tailscale Nextcloud (HTTP): http://${TAILSCALE_IP}/"
         LINKS+="
 • Windows SMB: <code>\\\\${TAILSCALE_IP}\\${SHARE_NAME}</code>"
     fi

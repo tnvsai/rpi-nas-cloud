@@ -120,15 +120,19 @@ def get_system_status():
             else "⚪ Not installed"
         )
 
+        ts_serve_url = run_cmd("tailscale serve status 2>/dev/null | grep -oE 'https://[^ ]+' | head -n1").strip()
+
         links = []
         if local_ip != "Unavailable":
             links.append(f"• Local FileBrowser: http://{local_ip}:{FILEBROWSER_PORT}")
             if nc_installed:
                 links.append(f"• Local Nextcloud: http://{local_ip}/")
+        if ts_serve_url and nc_installed:
+            links.append(f"• Nextcloud (HTTPS): {ts_serve_url}/")
         if tailscale_ok:
             links.append(f"• Tailscale FileBrowser: http://{tailscale_ip}:{FILEBROWSER_PORT}")
             if nc_installed:
-                links.append(f"• Tailscale Nextcloud: http://{tailscale_ip}/")
+                links.append(f"• Tailscale Nextcloud (HTTP): http://{tailscale_ip}/")
             links.append(f"• Windows SMB: <code>\\\\{tailscale_ip}\\{html.escape(SAMBA_SHARE_NAME)}</code>")
 
         links_text = "\n".join(links) if links else "• No network links available"
