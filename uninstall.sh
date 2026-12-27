@@ -7,6 +7,7 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=modules/lib.sh
 source "${REPO_DIR}/modules/lib.sh"
 
+KEEP_BASE="false"
 REMOVE_FSTAB="false"
 PURGE_PACKAGES="false"
 PURGE_DATA="false"
@@ -20,6 +21,8 @@ Usage: sudo ./uninstall.sh [options]
 Run without options to open an interactive cleanup menu.
 
 Optional flags (for non-interactive/scripted use):
+  --keep-base        Remove only NAS & local servers (FileBrowser, Nextcloud, Samba,
+                     hotspot) — keeps Wi-Fi settings, Tailscale & Telegram running
   --remove-fstab     Also remove the MOUNT_POINT line from /etc/fstab and unmount
   --purge-packages   Also purge Samba, Apache, MariaDB, Redis, and PHP packages
   --purge-data       DESTRUCTIVE: also delete nextcloud_data and .pi-system on the drive
@@ -31,6 +34,7 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
+        --keep-base)      KEEP_BASE="true"; FLAGS_PASSED="true" ;;
         --remove-fstab)   REMOVE_FSTAB="true"; FLAGS_PASSED="true" ;;
         --purge-packages) PURGE_PACKAGES="true"; FLAGS_PASSED="true" ;;
         --purge-data)     PURGE_DATA="true"; FLAGS_PASSED="true" ;;
@@ -61,41 +65,50 @@ if [ "$FLAGS_PASSED" = "false" ]; then
     echo "============================================================"
     echo "  rpi-nas-cloud — Uninstall Menu"
     echo "============================================================"
-    echo "  1) Standard cleanup"
-    echo "     Removes services, scripts, FileBrowser, Nextcloud web"
-    echo "     files, Samba share, Telegram configs & hotspot."
-    echo "     Keeps: drive files, /etc/fstab, Tailscale & apt packages."
+    echo "  1) Remove NAS & local servers only (keep Base Pi)"
+    echo "     Removes FileBrowser, Nextcloud web files, Samba share"
+    echo "     & offline hotspot."
+    echo "     Keeps: Wi-Fi settings, Tailscale, Telegram, drive"
+    echo "     files, /etc/fstab & apt packages."
     echo ""
-    echo "  2) Standard + remove /etc/fstab entry & unmount drive"
-    echo "     Keeps: drive files, Tailscale & apt packages."
+    echo "  2) Standard cleanup (also remove Telegram & Wi-Fi tweaks)"
+    echo "     Keeps: saved Wi-Fi profiles, drive files, /etc/fstab,"
+    echo "     Tailscale & apt packages."
     echo ""
-    echo "  3) Standard + remove /etc/fstab + purge server packages"
+    echo "  3) Standard + remove /etc/fstab entry & unmount drive"
+    echo "     Keeps: saved Wi-Fi profiles, drive files, Tailscale &"
+    echo "     apt packages."
+    echo ""
+    echo "  4) Standard + remove /etc/fstab + purge server packages"
     echo "     Also removes Samba, Apache, MariaDB, Redis & PHP."
-    echo "     Keeps: drive files & Tailscale."
+    echo "     Keeps: saved Wi-Fi profiles, drive files & Tailscale."
     echo ""
-    echo "  4) Full cleanup (except personal files)"
-    echo "     Same as 3 + deletes nextcloud_data and .pi-system (DB)."
+    echo "  5) Full cleanup (except personal files)"
+    echo "     Same as 4 + deletes nextcloud_data and .pi-system (DB)."
     echo "     Still keeps your other personal files on ${MOUNT_POINT}."
     echo ""
-    echo "  5) Cancel"
+    echo "  6) Cancel"
     echo "============================================================"
-    read -r -p "Choose an option [1-5]: " choice
+    read -r -p "Choose an option [1-6]: " choice
     case "$choice" in
         1)
+            KEEP_BASE="true"
             ;;
         2)
-            REMOVE_FSTAB="true"
             ;;
         3)
             REMOVE_FSTAB="true"
-            PURGE_PACKAGES="true"
             ;;
         4)
             REMOVE_FSTAB="true"
             PURGE_PACKAGES="true"
+            ;;
+        5)
+            REMOVE_FSTAB="true"
+            PURGE_PACKAGES="true"
             PURGE_DATA="true"
             ;;
-        5|"")
+        6|"")
             echo "Cancelled."
             exit 0
             ;;
@@ -110,6 +123,7 @@ echo ""
 echo "============================================================"
 echo "  Summary of what will run"
 echo "============================================================"
+echo "  Keep Wi-Fi, Tailscale & Telegram : ${KEEP_BASE}"
 echo "  Mount point (personal files kept): ${MOUNT_POINT}"
 echo "  Remove /etc/fstab & unmount      : ${REMOVE_FSTAB}"
 echo "  Purge server apt packages        : ${PURGE_PACKAGES}"
@@ -124,19 +138,27 @@ if [ "$ASSUME_YES" != "true" ]; then
     fi
 fi
 
-# 1. Stop, disable, and remove systemd units
+# 1. Stop, disable, and remove NAS/hotspot systemd units
 log_step "Stopping and removing systemd services"
-UNITS=(
+NAS_UNITS=(
+    pi-auto-hotspot.service
+    filebrowser.service
+)
+BASE_UNITS=(
     pi-wifi-prefer.timer
     pi-wifi-prefer.service
-    pi-auto-hotspot.service
     pi-telegram-bot.service
     pi-health.timer
     pi-health.service
     pi-boot-report.service
-    filebrowser.service
 )
-for u in "${UNITS[@]}"; do
+
+UNITS_TO_REMOVE=("${NAS_UNITS[@]}")
+if [ "$KEEP_BASE" != "true" ]; then
+    UNITS_TO_REMOVE+=("${BASE_UNITS[@]}")
+fi
+
+for u in "${UNITS_TO_REMOVE[@]}"; do
     systemctl stop "$u" 2>/dev/null || true
     systemctl disable "$u" 2>/dev/null || true
     rm -f "/etc/systemd/system/${u}"
@@ -147,28 +169,49 @@ if [ -f /etc/systemd/system/mariadb.service.d/override.conf ]; then
     rmdir /etc/systemd/system/mariadb.service.d 2>/dev/null || true
 fi
 systemctl daemon-reload
-log_ok "Systemd units removed."
+log_ok "Selected systemd units removed."
 
-# 2. Remove scripts, Telegram env, scoped sudoers, Wi-Fi drop-in, and FileBrowser
-log_step "Removing scripts, Telegram config, and FileBrowser"
-FILES_TO_REMOVE=(
+# 2. Remove NAS/local-server files (and optionally Base Telegram/Wi-Fi files)
+log_step "Removing scripts and FileBrowser"
+NAS_FILES=(
+    /usr/local/bin/pi_auto_hotspot.sh
+    /usr/local/bin/filebrowser
+)
+BASE_FILES=(
     /usr/local/bin/pi_status_boot.sh
     /usr/local/bin/pi_status_boot.sh.bak
     /usr/local/bin/pi_health_check.sh
     /usr/local/bin/pi_health_check.sh.bak
     /usr/local/bin/pi_telegram_bot.py
     /usr/local/bin/pi_telegram_bot.py.bak
-    /usr/local/bin/pi_auto_hotspot.sh
     /usr/local/bin/pi_wifi_prefer.sh
-    /usr/local/bin/filebrowser
     /etc/pi-telegram.env
     /etc/pi-wifi.env
     /etc/sudoers.d/010_pi_nas_bot
     /etc/NetworkManager/conf.d/wifi-powersave-off.conf
 )
+
+FILES_TO_REMOVE=("${NAS_FILES[@]}")
+if [ "$KEEP_BASE" != "true" ]; then
+    FILES_TO_REMOVE+=("${BASE_FILES[@]}")
+fi
+
 rm -f "${FILES_TO_REMOVE[@]}"
 rm -rf /etc/filebrowser
-log_ok "Scripts and FileBrowser removed."
+log_ok "Selected scripts and FileBrowser removed."
+
+# Switch Telegram config to Base Pi mode when keeping base
+if [ "$KEEP_BASE" = "true" ] && [ -f /etc/pi-telegram.env ]; then
+    if grep -q '^NAS_ENABLED=' /etc/pi-telegram.env; then
+        sed -i 's/^NAS_ENABLED=.*/NAS_ENABLED="false"/' /etc/pi-telegram.env
+    else
+        echo 'NAS_ENABLED="false"' >> /etc/pi-telegram.env
+    fi
+    if systemctl is-active --quiet pi-telegram-bot.service 2>/dev/null; then
+        systemctl restart pi-telegram-bot.service 2>/dev/null || true
+    fi
+    log_ok "Switched Telegram scripts to Base Pi mode (NAS_ENABLED=\"false\")."
+fi
 
 # 3. Remove optional offline hotspot profile (never disconnects active home Wi-Fi)
 if command -v nmcli >/dev/null 2>&1 && nmcli -t -f NAME connection show | grep -Fxq "$HOTSPOT_SSID"; then
@@ -289,7 +332,7 @@ check_absent() {
     fi
 }
 
-for u in "${UNITS[@]}"; do
+for u in "${UNITS_TO_REMOVE[@]}"; do
     check_absent "systemd unit ${u}" "/etc/systemd/system/${u}"
     if systemctl is-active --quiet "$u" 2>/dev/null; then
         log_err "Service still active: ${u}"
@@ -320,6 +363,16 @@ if command -v crontab >/dev/null 2>&1; then
     if crontab -u www-data -l 2>/dev/null | grep -q "/var/www/html/nextcloud/cron.php"; then
         log_err "Nextcloud cron entry still present for www-data"
         FAILURES=$((FAILURES + 1))
+    fi
+fi
+
+if [ "$KEEP_BASE" = "true" ] && [ -f /etc/pi-telegram.env ]; then
+    if ! grep -q '^NAS_ENABLED="false"' /etc/pi-telegram.env; then
+        log_err "NAS_ENABLED was not switched to false in /etc/pi-telegram.env"
+        FAILURES=$((FAILURES + 1))
+    fi
+    if [ -f /etc/systemd/system/pi-telegram-bot.service ] && ! systemctl is-active --quiet pi-telegram-bot.service; then
+        log_warn "pi-telegram-bot.service is not active after restart."
     fi
 fi
 
@@ -355,6 +408,9 @@ else
     log_warn "Cleanup verification found ${FAILURES} item(s) still present (listed above)."
 fi
 
+if [ "$KEEP_BASE" = "true" ]; then
+    echo "  Kept: Wi-Fi settings, Tailscale, and Telegram (switched to Base Pi mode)."
+fi
 echo "  Note: Tailscale was kept so you don't lose remote SSH access."
 echo "        To remove Tailscale later: sudo tailscale logout && sudo apt purge -y tailscale"
 echo "  Note: Your personal files on ${MOUNT_POINT} were NOT deleted."
