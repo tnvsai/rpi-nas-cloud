@@ -1,4 +1,4 @@
-# >>> pi-nas-setup >>>
+# >>> rpi-nas-cloud >>>
 [__SAMBA_SHARE_NAME__]
    comment = Raspberry Pi NAS Drive
    path = __MOUNT_POINT__
@@ -12,4 +12,4 @@
    veto files = /lost+found/nextcloud_data/.pi-system/$RECYCLE.BIN/System Volume Information/.Trash-1000/
    delete veto files = no
    hide unreadable = yes
-# <<< pi-nas-setup <<<
+# <<< rpi-nas-cloud <<<

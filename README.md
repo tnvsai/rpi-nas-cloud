@@ -59,8 +59,8 @@ Everything else (packages, drive mount, Samba, MariaDB-on-HDD, Redis, Nextcloud,
 On a fresh **Raspberry Pi OS (64-bit)** install (with SSH enabled and your external drive plugged into a **blue USB 3.0** port):
 
 ```bash
-git clone https://github.com/<YOUR_USERNAME>/pi-nas-setup.git
-cd pi-nas-setup
+git clone https://github.com/<YOUR_USERNAME>/rpi-nas-cloud.git
+cd rpi-nas-cloud
 cp .env.example .env
 nano .env              # Fill in DRIVE_UUID, passwords, Telegram token/chat ID
 chmod +x setup.sh
@@ -100,7 +100,7 @@ sudo ./setup.sh --non-interactive
 ## Repository Structure
 
 ```text
-pi-nas-setup/
+rpi-nas-cloud/
 ├── .env.example                 # Configuration template (no secrets)
 ├── .gitattributes               # Enforces Unix LF line endings
 ├── .gitignore                   # Blocks .env, *.db, *.bak, *.log

@@ -8,12 +8,12 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get install -y samba samba-common-bin
 
 SMB_CONF="/etc/samba/smb.conf"
-if grep -q "# >>> pi-nas-setup >>>" "$SMB_CONF"; then
+if grep -q "# >>> rpi-nas-cloud >>>" "$SMB_CONF"; then
     python3 - <<PY
 import re
 with open("${SMB_CONF}", "r") as f:
     src = f.read()
-src = re.sub(r"\n?# >>> pi-nas-setup >>>.*?# <<< pi-nas-setup <<<\n?", "\n", src, flags=re.S)
+src = re.sub(r"\n?# >>> rpi-nas-cloud >>>.*?# <<< rpi-nas-cloud <<<\n?", "\n", src, flags=re.S)
 with open("${SMB_CONF}", "w") as f:
     f.write(src)
 PY

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shared helpers for pi-nas-setup modules
+# Shared helpers for rpi-nas-cloud modules
 
 BLUE='\033[1;34m'
 GREEN='\033[1;32m'
