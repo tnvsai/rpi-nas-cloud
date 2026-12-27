@@ -186,21 +186,18 @@ You can re-run `sudo ./setup.sh` anytime to apply changes or add optional module
 
 ## Uninstall / Cleanup
 
-By default, `uninstall.sh` removes all services, scripts, Nextcloud web files, Samba share block, FileBrowser, Telegram configs, and hotspot profile — while **keeping your personal files**, `/etc/fstab`, Tailscale (so you don't lose SSH), and apt packages:
+Run the interactive uninstaller — no flags to remember:
 
 ```bash
-# Safe cleanup (keeps data, /etc/fstab, Tailscale, and apt packages)
 sudo ./uninstall.sh
-
-# Also remove /etc/fstab entry and unmount the drive
-sudo ./uninstall.sh --remove-fstab
-
-# Also purge Samba, Apache, MariaDB, Redis, and PHP packages
-sudo ./uninstall.sh --purge-packages
-
-# DESTRUCTIVE: also delete nextcloud_data and .pi-system (requires typing DELETE DATA)
-sudo ./uninstall.sh --purge-data --remove-fstab --purge-packages
 ```
+
+It displays a menu with 4 cleanup levels (keeping your personal files on the drive and Tailscale intact so you don't lose SSH), asks for confirmation, removes the selected components, and runs an **automatic post-cleanup verification check** at the end:
+
+1. **Standard cleanup** — removes services, scripts, FileBrowser, Nextcloud web files, Samba share, Telegram configs & hotspot (keeps drive files, `/etc/fstab`, and apt packages).
+2. **Standard + remove `/etc/fstab` & unmount drive** (keeps drive files and apt packages).
+3. **Standard + remove `/etc/fstab` + purge server packages** (Samba, Apache, MariaDB, Redis, PHP).
+4. **Full cleanup (except personal files)** — same as 3, plus deletes `nextcloud_data` and `.pi-system` (requires typing `DELETE DATA`).
 
 To remove Tailscale as well (after finishing over local SSH):
 

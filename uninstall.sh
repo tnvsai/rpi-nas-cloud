@@ -1,7 +1,6 @@
 #!/bin/bash
-# Safe uninstaller for rpi-nas-cloud.
-# By default, stops/removes services, configs, and scripts while KEEPING all files
-# on your external drive, your /etc/fstab entry, and installed apt packages.
+# Interactive & safe uninstaller for rpi-nas-cloud.
+# Run `sudo ./uninstall.sh` and pick an option — no flags required.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,32 +11,30 @@ REMOVE_FSTAB="false"
 PURGE_PACKAGES="false"
 PURGE_DATA="false"
 ASSUME_YES="false"
+FLAGS_PASSED="false"
 
 usage() {
     cat <<EOF
 Usage: sudo ./uninstall.sh [options]
 
-Default behavior:
-  Removes rpi-nas-cloud services, scripts, Nextcloud web files, Samba share block,
-  FileBrowser, Telegram configs, and hotspot profile.
-  KEEPS all files on the external drive, /etc/fstab, Tailscale, and apt packages.
+Run without options to open an interactive cleanup menu.
 
-Options:
-  --remove-fstab     Also remove the MOUNT_POINT line from /etc/fstab (backs up first)
+Optional flags (for non-interactive/scripted use):
+  --remove-fstab     Also remove the MOUNT_POINT line from /etc/fstab and unmount
   --purge-packages   Also purge Samba, Apache, MariaDB, Redis, and PHP packages
   --purge-data       DESTRUCTIVE: also delete nextcloud_data and .pi-system on the drive
-                     (still keeps your other personal files; requires typing DELETE DATA)
-  --yes              Skip the initial YES confirmation prompt (does NOT skip --purge-data)
+                     (keeps your other personal files; requires typing DELETE DATA)
+  --yes              Skip the initial confirmation prompt (does NOT skip --purge-data)
   -h, --help         Show this help message
 EOF
 }
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --remove-fstab)   REMOVE_FSTAB="true" ;;
-        --purge-packages) PURGE_PACKAGES="true" ;;
-        --purge-data)     PURGE_DATA="true" ;;
-        --yes)            ASSUME_YES="true" ;;
+        --remove-fstab)   REMOVE_FSTAB="true"; FLAGS_PASSED="true" ;;
+        --purge-packages) PURGE_PACKAGES="true"; FLAGS_PASSED="true" ;;
+        --purge-data)     PURGE_DATA="true"; FLAGS_PASSED="true" ;;
+        --yes)            ASSUME_YES="true"; FLAGS_PASSED="true" ;;
         -h|--help)        usage; exit 0 ;;
         *)                log_err "Unknown option: $1"; usage; exit 1 ;;
     esac
@@ -59,17 +56,68 @@ HOTSPOT_SSID="${HOTSPOT_SSID:-SaiDrive}"
 NEXTCLOUD_DB_NAME="${NEXTCLOUD_DB_NAME:-nextcloud}"
 NEXTCLOUD_DB_USER="${NEXTCLOUD_DB_USER:-nextclouduser}"
 
+# Interactive menu when no flags are provided
+if [ "$FLAGS_PASSED" = "false" ]; then
+    echo "============================================================"
+    echo "  rpi-nas-cloud — Uninstall Menu"
+    echo "============================================================"
+    echo "  1) Standard cleanup"
+    echo "     Removes services, scripts, FileBrowser, Nextcloud web"
+    echo "     files, Samba share, Telegram configs & hotspot."
+    echo "     Keeps: drive files, /etc/fstab, Tailscale & apt packages."
+    echo ""
+    echo "  2) Standard + remove /etc/fstab entry & unmount drive"
+    echo "     Keeps: drive files, Tailscale & apt packages."
+    echo ""
+    echo "  3) Standard + remove /etc/fstab + purge server packages"
+    echo "     Also removes Samba, Apache, MariaDB, Redis & PHP."
+    echo "     Keeps: drive files & Tailscale."
+    echo ""
+    echo "  4) Full cleanup (except personal files)"
+    echo "     Same as 3 + deletes nextcloud_data and .pi-system (DB)."
+    echo "     Still keeps your other personal files on ${MOUNT_POINT}."
+    echo ""
+    echo "  5) Cancel"
+    echo "============================================================"
+    read -r -p "Choose an option [1-5]: " choice
+    case "$choice" in
+        1)
+            ;;
+        2)
+            REMOVE_FSTAB="true"
+            ;;
+        3)
+            REMOVE_FSTAB="true"
+            PURGE_PACKAGES="true"
+            ;;
+        4)
+            REMOVE_FSTAB="true"
+            PURGE_PACKAGES="true"
+            PURGE_DATA="true"
+            ;;
+        5|"")
+            echo "Cancelled."
+            exit 0
+            ;;
+        *)
+            log_err "Invalid selection: $choice"
+            exit 1
+            ;;
+    esac
+fi
+
+echo ""
 echo "============================================================"
-echo "  rpi-nas-cloud uninstaller"
+echo "  Summary of what will run"
 echo "============================================================"
-echo "  Mount point (data kept unless --purge-data): ${MOUNT_POINT}"
-echo "  Remove /etc/fstab entry : ${REMOVE_FSTAB}"
-echo "  Purge apt packages      : ${PURGE_PACKAGES}"
-echo "  Purge Nextcloud/DB data : ${PURGE_DATA}"
+echo "  Mount point (personal files kept): ${MOUNT_POINT}"
+echo "  Remove /etc/fstab & unmount      : ${REMOVE_FSTAB}"
+echo "  Purge server apt packages        : ${PURGE_PACKAGES}"
+echo "  Delete Nextcloud/DB data         : ${PURGE_DATA}"
 echo "============================================================"
 
 if [ "$ASSUME_YES" != "true" ]; then
-    read -r -p "Type YES to uninstall rpi-nas-cloud: " confirm
+    read -r -p "Type YES to proceed: " confirm
     if [ "$confirm" != "YES" ]; then
         log_err "Uninstall aborted."
         exit 1
@@ -97,22 +145,24 @@ if [ -f /etc/systemd/system/mariadb.service.d/override.conf ]; then
     rmdir /etc/systemd/system/mariadb.service.d 2>/dev/null || true
 fi
 systemctl daemon-reload
-log_ok "Systemd units cleaned."
+log_ok "Systemd units removed."
 
-# 2. Remove scripts, Telegram env, scoped sudoers, and FileBrowser
+# 2. Remove scripts, Telegram env, scoped sudoers, Wi-Fi drop-in, and FileBrowser
 log_step "Removing scripts, Telegram config, and FileBrowser"
-rm -f \
-    /usr/local/bin/pi_status_boot.sh \
-    /usr/local/bin/pi_status_boot.sh.bak \
-    /usr/local/bin/pi_health_check.sh \
-    /usr/local/bin/pi_health_check.sh.bak \
-    /usr/local/bin/pi_telegram_bot.py \
-    /usr/local/bin/pi_telegram_bot.py.bak \
-    /usr/local/bin/pi_auto_hotspot.sh \
-    /usr/local/bin/filebrowser \
-    /etc/pi-telegram.env \
-    /etc/sudoers.d/010_pi_nas_bot \
+FILES_TO_REMOVE=(
+    /usr/local/bin/pi_status_boot.sh
+    /usr/local/bin/pi_status_boot.sh.bak
+    /usr/local/bin/pi_health_check.sh
+    /usr/local/bin/pi_health_check.sh.bak
+    /usr/local/bin/pi_telegram_bot.py
+    /usr/local/bin/pi_telegram_bot.py.bak
+    /usr/local/bin/pi_auto_hotspot.sh
+    /usr/local/bin/filebrowser
+    /etc/pi-telegram.env
+    /etc/sudoers.d/010_pi_nas_bot
     /etc/NetworkManager/conf.d/wifi-powersave-off.conf
+)
+rm -f "${FILES_TO_REMOVE[@]}"
 rm -rf /etc/filebrowser
 log_ok "Scripts and FileBrowser removed."
 
@@ -128,7 +178,6 @@ fi
 SMB_CONF="/etc/samba/smb.conf"
 if [ -f "$SMB_CONF" ] && grep -q "# >>> rpi-nas-cloud >>>" "$SMB_CONF"; then
     log_step "Removing Samba share block from ${SMB_CONF}"
-    cp "$SMB_CONF" "${SMB_CONF}.bak.$(date +%Y%m%d%H%M%S)"
     python3 - <<PY
 import re
 with open("${SMB_CONF}", "r") as f:
@@ -143,19 +192,15 @@ PY
     log_ok "Samba share block removed."
 fi
 
-# 5. Clean up Nextcloud web app, Apache vhost, PHP drop-in, cron, and MariaDB override
+# 5. Clean up Nextcloud web app, Apache vhost, PHP drop-in, and cron
 log_step "Removing Nextcloud web config and cron job"
-if [ -d /var/www/html/nextcloud ]; then
-    rm -rf /var/www/html/nextcloud
-    log_ok "Removed /var/www/html/nextcloud"
-fi
+rm -rf /var/www/html/nextcloud
 
 if [ -f /etc/apache2/sites-available/nextcloud.conf ]; then
     a2dissite nextcloud.conf >/dev/null 2>&1 || true
     rm -f /etc/apache2/sites-available/nextcloud.conf
     a2ensite 000-default.conf >/dev/null 2>&1 || true
     systemctl reload apache2 2>/dev/null || true
-    log_ok "Removed Apache Nextcloud vhost."
 fi
 
 rm -f /etc/php/*/apache2/conf.d/99-nextcloud.ini
@@ -169,14 +214,14 @@ if command -v crontab >/dev/null 2>&1; then
         else
             crontab -u www-data -r 2>/dev/null || true
         fi
-        log_ok "Removed Nextcloud cron entry."
     fi
 fi
+log_ok "Nextcloud web files and cron removed."
 
-# Optionally drop DB & user if NOT purging packages/data yet? Leave DB intact unless --purge-data.
+# 6. Optionally delete Nextcloud and MariaDB data on the drive
+DATA_PURGED="false"
 if [ "$PURGE_DATA" = "true" ]; then
     echo ""
-    log_warn "You passed --purge-data."
     log_warn "This will PERMANENTLY DELETE:"
     echo "  - ${MOUNT_POINT}/nextcloud_data"
     echo "  - ${MOUNT_POINT}/.pi-system (MariaDB data)"
@@ -193,42 +238,119 @@ DROP USER IF EXISTS '${NEXTCLOUD_DB_USER}'@'localhost';
 FLUSH PRIVILEGES;
 SQL
         fi
+        DATA_PURGED="true"
         log_ok "Deleted Nextcloud and MariaDB data."
     else
         log_warn "Data deletion skipped (confirmation did not match)."
     fi
 elif [ -f /etc/mysql/mariadb.conf.d/99-datadir.cnf ]; then
-    log_warn "Keeping /etc/mysql/mariadb.conf.d/99-datadir.cnf so your MariaDB data on ${MOUNT_POINT}/.pi-system/mysql remains safe."
+    log_warn "Keeping MariaDB datadir config so your DB on ${MOUNT_POINT}/.pi-system/mysql stays intact."
 fi
 
-# 6. Optionally purge server packages
+# 7. Optionally purge server packages
 if [ "$PURGE_PACKAGES" = "true" ]; then
     log_step "Purging NAS/Nextcloud apt packages"
     systemctl stop apache2 mariadb redis-server smbd nmbd 2>/dev/null || true
     export DEBIAN_FRONTEND=noninteractive
     apt-get purge -y samba samba-common-bin apache2 mariadb-server redis-server php-redis 'php*' || true
     apt-get autoremove -y || true
-    log_ok "Server packages purged (Tailscale and base utilities were left intact)."
+    log_ok "Server packages purged."
 fi
 
-# 7. Optionally remove fstab mount entry and unmount
+# 8. Optionally remove /etc/fstab entry and unmount
 if [ "$REMOVE_FSTAB" = "true" ]; then
     log_step "Removing ${MOUNT_POINT} from /etc/fstab"
     if grep -q "[[:space:]]${MOUNT_POINT}[[:space:]]" /etc/fstab; then
-        cp /etc/fstab "/etc/fstab.bak.$(date +%Y%m%d%H%M%S)"
         grep -v "[[:space:]]${MOUNT_POINT}[[:space:]]" /etc/fstab > /etc/fstab.tmp
         mv /etc/fstab.tmp /etc/fstab
         systemctl daemon-reload
-        log_ok "Removed ${MOUNT_POINT} from /etc/fstab (backup created)."
+        log_ok "Removed ${MOUNT_POINT} from /etc/fstab."
     fi
     if mountpoint -q "$MOUNT_POINT"; then
         systemctl stop mariadb filebrowser apache2 smbd nmbd 2>/dev/null || true
-        umount "$MOUNT_POINT" && log_ok "Unmounted ${MOUNT_POINT}" || log_warn "Could not unmount ${MOUNT_POINT} (device may be busy)."
+        umount "$MOUNT_POINT" && log_ok "Unmounted ${MOUNT_POINT}." || log_warn "Could not unmount ${MOUNT_POINT} (device may be busy)."
     fi
 fi
 
+# 9. Post-cleanup verification
+log_step "Verifying cleanup"
+FAILURES=0
+
+check_absent() {
+    local label="$1"
+    local path="$2"
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        log_err "Still present: ${label} (${path})"
+        FAILURES=$((FAILURES + 1))
+    fi
+}
+
+for u in "${UNITS[@]}"; do
+    check_absent "systemd unit ${u}" "/etc/systemd/system/${u}"
+    if systemctl is-active --quiet "$u" 2>/dev/null; then
+        log_err "Service still active: ${u}"
+        FAILURES=$((FAILURES + 1))
+    fi
+done
+check_absent "MariaDB mount override" "/etc/systemd/system/mariadb.service.d/override.conf"
+
+for f in "${FILES_TO_REMOVE[@]}" /etc/filebrowser /var/www/html/nextcloud /etc/apache2/sites-available/nextcloud.conf; do
+    check_absent "file/dir" "$f"
+done
+
+for f in /etc/php/*/apache2/conf.d/99-nextcloud.ini; do
+    [ -e "$f" ] && { log_err "Still present: ${f}"; FAILURES=$((FAILURES + 1)); } || true
+done
+
+if command -v nmcli >/dev/null 2>&1 && nmcli -t -f NAME connection show | grep -Fxq "$HOTSPOT_SSID"; then
+    log_err "Hotspot profile still exists: ${HOTSPOT_SSID}"
+    FAILURES=$((FAILURES + 1))
+fi
+
+if [ -f "$SMB_CONF" ] && grep -q "# >>> rpi-nas-cloud >>>" "$SMB_CONF"; then
+    log_err "Samba share block still present in ${SMB_CONF}"
+    FAILURES=$((FAILURES + 1))
+fi
+
+if command -v crontab >/dev/null 2>&1; then
+    if crontab -u www-data -l 2>/dev/null | grep -q "/var/www/html/nextcloud/cron.php"; then
+        log_err "Nextcloud cron entry still present for www-data"
+        FAILURES=$((FAILURES + 1))
+    fi
+fi
+
+if [ "$REMOVE_FSTAB" = "true" ]; then
+    if grep -q "[[:space:]]${MOUNT_POINT}[[:space:]]" /etc/fstab; then
+        log_err "${MOUNT_POINT} is still in /etc/fstab"
+        FAILURES=$((FAILURES + 1))
+    fi
+    if mountpoint -q "$MOUNT_POINT"; then
+        log_err "${MOUNT_POINT} is still mounted"
+        FAILURES=$((FAILURES + 1))
+    fi
+fi
+
+if [ "$PURGE_PACKAGES" = "true" ]; then
+    for pkg in samba apache2 mariadb-server redis-server; do
+        if dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q "install ok installed"; then
+            log_err "Package still installed: ${pkg}"
+            FAILURES=$((FAILURES + 1))
+        fi
+    done
+fi
+
+if [ "$DATA_PURGED" = "true" ]; then
+    check_absent "Nextcloud data" "${MOUNT_POINT}/nextcloud_data"
+    check_absent "MariaDB data" "${MOUNT_POINT}/.pi-system"
+fi
+
 echo ""
-log_ok "Uninstall complete!"
+if [ "$FAILURES" -eq 0 ]; then
+    log_ok "Cleanup verification PASSED — everything selected was removed cleanly."
+else
+    log_warn "Cleanup verification found ${FAILURES} item(s) still present (listed above)."
+fi
+
 echo "  Note: Tailscale was kept so you don't lose remote SSH access."
 echo "        To remove Tailscale later: sudo tailscale logout && sudo apt purge -y tailscale"
 echo "  Note: Your personal files on ${MOUNT_POINT} were NOT deleted."
